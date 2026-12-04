@@ -21,7 +21,7 @@ export async function confirmManualPayment(
   const updated = await tx.order.updateMany({
     where: { id: order.id, version: input.version, status: "WAITING_PAYMENT" },
     data: {
-      status: "QUEUED",
+      status: OrderStatus.PREPARING,
       paymentStatus: "MANUALLY_CONFIRMED",
       version: { increment: 1 },
     },

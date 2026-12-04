@@ -146,7 +146,7 @@ export default function NewOrderPage() {
             expectedPrice: menu.price,
           })),
           customerName,
-          pagerNumber: pagerNumber || undefined,
+          pagerNumber,
           note,
           idempotencyKey: requestKey.current ??= freshKey(),
         }),
@@ -165,7 +165,7 @@ export default function NewOrderPage() {
       }
       const order: Order = result.order;
       setMessage(order.paymentStatus === "FREE"
-        ? `${order.customerName} 님(${order.orderNo})의 무료 주문이 제조 대기로 등록되었습니다.`
+        ? `${order.customerName} 님(${order.orderNo})의 무료 주문이 제조 중으로 등록되었습니다.`
         : `${order.customerName} 님(${order.orderNo})의 주문이 결제 대기 목록에 등록되었습니다.`);
       setReceipt(order);
       setCart([]);
@@ -202,7 +202,7 @@ export default function NewOrderPage() {
       setSelected(null);
       setPayerName("");
       setPaymentNote("");
-      setMessage(`${selected.customerName} 님(${selected.orderNo})의 주문을 수동 확인 완료하고 제조 대기로 전환했습니다.`);
+      setMessage(`${selected.customerName} 님(${selected.orderNo})의 주문을 수동 확인 완료하고 제조 중으로 전환했습니다.`);
       await loadPending();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "결제 확인을 저장하지 못했습니다.");
@@ -295,8 +295,8 @@ export default function NewOrderPage() {
           <label className="mb-3 block text-sm font-medium">주문자명 *
             <input required disabled={placing} maxLength={80} value={customerName} onChange={(event) => setCustomerName(event.target.value)} className="touch-target mt-2 w-full rounded-xl border border-[var(--line)] px-3" />
           </label>
-          <label className="mb-3 block text-sm font-medium">진동벨 번호 <span className="font-normal text-[var(--muted)]">선택</span>
-            <input disabled={placing} inputMode="numeric" pattern="[0-9]{1,20}" maxLength={20} value={pagerNumber} onChange={(event) => setPagerNumber(event.target.value)} className="touch-target mt-2 w-full rounded-xl border border-[var(--line)] px-3" />
+          <label className="mb-3 block text-sm font-medium">진동벨 번호 *
+            <input required disabled={placing} inputMode="numeric" pattern="[0-9]{1,20}" maxLength={20} value={pagerNumber} onChange={(event) => setPagerNumber(event.target.value)} className="touch-target mt-2 w-full rounded-xl border border-[var(--line)] px-3" />
           </label>
           <label className="mb-4 block text-sm font-medium">요청사항
             <textarea disabled={placing} maxLength={500} rows={2} value={note} onChange={(event) => setNote(event.target.value)} className="mt-2 w-full rounded-xl border border-[var(--line)] p-3" />
@@ -305,7 +305,7 @@ export default function NewOrderPage() {
             <span className="text-sm font-medium text-emerald-100">결제 금액</span>
             <span className="pos-price text-2xl font-bold tracking-tight">{won.format(total)}원</span>
           </div>
-          <button type="submit" disabled={placing || cart.length === 0 || !customerName.trim()} className="touch-target w-full rounded-xl bg-[var(--green)] px-4 font-semibold text-white hover:bg-[var(--green-dark)] disabled:cursor-not-allowed disabled:bg-slate-300">{placing ? "주문 등록 중..." : "주문 등록"}</button>
+          <button type="submit" disabled={placing || cart.length === 0 || !customerName.trim() || !pagerNumber.trim()} className="touch-target w-full rounded-xl bg-[var(--green)] px-4 font-semibold text-white hover:bg-[var(--green-dark)] disabled:cursor-not-allowed disabled:bg-slate-300">{placing ? "주문 등록 중..." : "주문 등록"}</button>
           <p className="mt-3 text-center text-xs leading-5 text-[var(--muted)]">입금 여부를 외부 은행 앱에서 확인한 후 수동으로 결제 완료 처리합니다.</p>
         </form>
       </div>

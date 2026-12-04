@@ -53,8 +53,8 @@ export async function transitionOrder(input: {
       if (current.version !== input.version || current.status !== from) {
         throw new HttpError(409, "주문이 다른 기기에서 변경되었습니다. 새로고침해 주세요.");
       }
-      if (input.action === "start" && current.paymentStatus === PaymentStatus.PENDING) {
-        throw new HttpError(409, "결제 대기 주문은 제조를 시작할 수 없습니다.");
+      if (!cancellation && current.paymentStatus === PaymentStatus.PENDING) {
+        throw new HttpError(409, "결제 대기 주문은 제조를 처리할 수 없습니다.");
       }
       const updated = await tx.order.updateMany({
         where: { id: input.orderId, version: input.version, status: from },

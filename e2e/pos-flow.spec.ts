@@ -78,6 +78,22 @@ test("manual order payment, role restrictions, production and history work end t
   await confirmation.getByLabel(/확인 메모/).fill("외부 은행 앱에서 확인");
   await confirmation.getByRole("button", { name: "입금 확인 완료" }).click();
   await expect(page.getByRole("status")).toContainText("수동 확인 완료");
+  await page.getByRole("link", { name: "현재 주문" }).click();
+  await page.getByRole("button", { name: "수정", exact: true }).click();
+  const noteDialog = page.getByRole("dialog", { name: "요청사항 수정" });
+  await noteDialog.getByLabel("요청사항").fill("얼음 적게");
+  await noteDialog.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByText("요청: 얼음 적게", { exact: true })).toBeVisible();
+  const invalidEdit = await page.request.patch(`${origin}/api/orders/${order.id}`, {
+    headers: { Origin: origin },
+    data: { version: order.version + 2, note: "변경 시도", items: [{ quantity: 2 }] },
+  });
+  expect(invalidEdit.status()).toBe(400);
+  const staleEdit = await page.request.patch(`${origin}/api/orders/${order.id}`, {
+    headers: { Origin: origin },
+    data: { version: order.version + 1, note: "이전 버전" },
+  });
+  expect(staleEdit.status()).toBe(409);
 
   await logout(page);
   await login(page, "e2e-production", "E2E-Production-Password-42!");
@@ -88,7 +104,10 @@ test("manual order payment, role restrictions, production and history work end t
   const currentOrder = currentResult.orders.find((item: { orderNo: string }) => item.orderNo === orderNumber);
   expect(currentOrder.paymentConfirmation).toBeUndefined();
   await expect(page.getByText("진동벨 007", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "제조 시작" }).click();
+  expect(currentOrder.status).toBe("PREPARING");
+  expect(currentOrder.items[0].quantity).toBe(1);
+  expect(currentOrder.note).toBe("얼음 적게");
+  await expect(page.getByRole("heading", { name: "제조 대기" })).toHaveCount(0);
   await page.getByRole("button", { name: "제조 완료" }).click();
   await expect(page.getByText("=formula-test", { exact: true })).toHaveCount(0);
 
@@ -123,15 +142,17 @@ test("zero-won orders skip payment confirmation and enter production immediately
   await page.getByRole("link", { name: "주문 접수" }).click();
   await page.getByRole("button", { name: /E2E 무료 메뉴/ }).click();
   await page.getByLabel(/주문자명/).fill("무료 주문 테스트");
+  await expect(page.getByRole("button", { name: "주문 등록" })).toBeDisabled();
+  await page.getByLabel(/진동벨 번호/).fill("008");
   await page.getByRole("button", { name: "주문 등록" }).click();
-  await expect(page.getByRole("status")).toContainText("무료 주문이 제조 대기로 등록");
+  await expect(page.getByRole("status")).toContainText("무료 주문이 제조 중으로 등록");
   const currentResponse = await page.request.get(`${origin}/api/orders?status=CURRENT`);
   const currentResult = await currentResponse.json();
   const freeOrder = currentResult.orders.find((item: { customerName: string }) => item.customerName === "무료 주문 테스트");
   expect(freeOrder.paymentStatus).toBe("FREE");
-  expect(freeOrder.status).toBe("QUEUED");
+  expect(freeOrder.status).toBe("PREPARING");
   expect(freeOrder.totalAmount).toBe(0);
-  expect(freeOrder.pagerNumber).toBeNull();
+  expect(freeOrder.pagerNumber).toBe("008");
 });
 
 test("concurrent submissions and payment confirmations preserve one order and one charge", async ({ page }) => {
@@ -144,6 +165,7 @@ test("concurrent submissions and payment confirmations preserve one order and on
   const { menu } = await created.json();
   const data = {
     customerName: "동시 요청 검증",
+    pagerNumber: "9",
     idempotencyKey: "concurrent-order-regression-001",
     items: [{ menuId: menu.id, quantity: 1 }],
   };
@@ -220,6 +242,7 @@ test("second browser observes new orders and resumes polling after reconnecting"
       headers,
       data: {
         customerName: "다른 기기 동기화",
+        pagerNumber: "10",
         idempotencyKey: "second-browser-polling-order",
         items: [{ menuId: menu.id, quantity: 1 }],
       },

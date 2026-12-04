@@ -27,6 +27,7 @@ test("order validation requires positive integer quantities and an idempotency k
   const base = {
     items: [{ menuId: "menu-1", quantity: 1 }],
     customerName: "손님",
+    pagerNumber: "1",
     idempotencyKey: "client-request-123",
   };
   assert.equal(orderInput.safeParse(base).success, true);
@@ -84,13 +85,14 @@ test("order totals stay within the Prisma Int range", async () => {
   assert.throws(() => calculateOrderAmounts([1.5]), /올바르지 않습니다/);
 });
 
-test("optional pager number preserves leading zeroes and rejects non-digits", () => {
+test("pager number is required, preserves leading zeroes, and rejects non-digits", () => {
   const input = {
     items: [{ menuId: "menu", quantity: 1 }],
     customerName: "테스트",
     idempotencyKey: "pager-number-test",
   };
-  assert.equal(orderInput.parse(input).pagerNumber, undefined);
+  assert.equal(orderInput.safeParse(input).success, false);
+  assert.equal(orderInput.safeParse({ ...input, pagerNumber: "" }).success, false);
   assert.equal(orderInput.parse({ ...input, pagerNumber: "007" }).pagerNumber, "007");
   assert.equal(orderInput.safeParse({ ...input, pagerNumber: "7A" }).success, false);
 });

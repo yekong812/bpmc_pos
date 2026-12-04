@@ -25,7 +25,7 @@ export const orderInput = z.object({
     .min(1)
     .max(100),
   customerName: z.string().trim().min(1).max(80),
-  pagerNumber: z.string().trim().regex(/^\d{1,20}$/, "진동벨 번호는 숫자 1~20자리로 입력해 주세요.").optional(),
+  pagerNumber: z.string().trim().regex(/^\d{1,20}$/, "진동벨 번호는 숫자 1~20자리로 입력해 주세요."),
   note: z.string().trim().max(500).optional().nullable(),
   idempotencyKey: z.string().min(12).max(100),
 });

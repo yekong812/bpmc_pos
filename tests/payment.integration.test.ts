@@ -91,7 +91,7 @@ test("manual payment and order state transitions are atomic and version-checked"
     where: { id: paidOrder.id },
     include: { paymentConfirmation: true },
   });
-  assert.equal(confirmed.status, "QUEUED");
+  assert.equal(confirmed.status, "PREPARING");
   assert.equal(confirmed.paymentStatus, "MANUALLY_CONFIRMED");
   assert.equal(confirmed.version, 2);
   assert.equal(confirmed.paymentConfirmation?.confirmedAmount, 5000);
@@ -115,7 +115,7 @@ test("manual payment and order state transitions are atomic and version-checked"
       orderNo: "POS-TEST-UNPAID",
       customerName: "미결제",
       totalAmount: 5000,
-      status: "QUEUED",
+      status: "WAITING_PAYMENT",
       paymentStatus: "PENDING",
       createdById: orderStaff.id,
       idempotencyKey: "integration-unpaid-manufacture",
@@ -126,7 +126,7 @@ test("manual payment and order state transitions are atomic and version-checked"
     transitionOrder({
       orderId: unpaid.id,
       version: 1,
-      action: "start",
+      action: "complete",
       actorId: productionStaff.id,
       role: productionStaff.role,
     }),
@@ -138,25 +138,17 @@ test("manual payment and order state transitions are atomic and version-checked"
       orderNo: "POS-TEST-FREE",
       customerName: "무료 주문",
       totalAmount: 0,
-      status: "QUEUED",
+      status: "PREPARING",
       paymentStatus: "FREE",
       createdById: orderStaff.id,
       idempotencyKey: "integration-free-order",
       requestHash: "free-hash",
     },
   });
-  const preparing = await transitionOrder({
-    orderId: freeOrder.id,
-    version: 1,
-    action: "start",
-    actorId: productionStaff.id,
-    role: productionStaff.role,
-  });
-  assert.equal(preparing.status, "PREPARING");
   await assert.rejects(
     transitionOrder({
       orderId: freeOrder.id,
-      version: 1,
+      version: 2,
       action: "complete",
       actorId: productionStaff.id,
       role: productionStaff.role,
@@ -165,7 +157,7 @@ test("manual payment and order state transitions are atomic and version-checked"
   );
   const completed = await transitionOrder({
     orderId: freeOrder.id,
-    version: 2,
+    version: 1,
     action: "complete",
     actorId: productionStaff.id,
     role: productionStaff.role,

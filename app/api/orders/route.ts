@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     const where: Prisma.OrderWhereInput = {
       ...(user.role === Role.PRODUCTION_STAFF ? { NOT: { status: OrderStatus.WAITING_PAYMENT } } : {}),
       ...(statusValue === "CURRENT"
-        ? { status: { in: [OrderStatus.QUEUED, OrderStatus.PREPARING] } }
+        ? { status: OrderStatus.PREPARING }
         : status
           ? { status }
           : {}),
@@ -81,7 +81,7 @@ export async function POST(request: Request) {
       items: [...quantities.entries()].sort(([a], [b]) => a.localeCompare(b)),
       customerName: input.customerName,
       note: input.note?.trim() || null,
-      ...(input.pagerNumber ? { pagerNumber: input.pagerNumber } : {}),
+      pagerNumber: input.pagerNumber,
     };
     const requestHash = createHash("sha256").update(JSON.stringify(normalized)).digest("hex");
     requestFingerprint = requestHash;
@@ -142,7 +142,7 @@ export async function POST(request: Request) {
           pagerNumber: input.pagerNumber,
           note: input.note?.trim() || null,
           totalAmount,
-          status: free ? OrderStatus.QUEUED : OrderStatus.WAITING_PAYMENT,
+          status: free ? OrderStatus.PREPARING : OrderStatus.WAITING_PAYMENT,
           paymentStatus: free ? PaymentStatus.FREE : PaymentStatus.PENDING,
           createdById: user.id,
           idempotencyKey: input.idempotencyKey,

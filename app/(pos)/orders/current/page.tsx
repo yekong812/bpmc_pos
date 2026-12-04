@@ -9,7 +9,6 @@ type Order = {
   pagerNumber: string | null;
   note: string | null;
   totalAmount: number;
-  status: "QUEUED" | "PREPARING";
   paymentStatus: "MANUALLY_CONFIRMED" | "FREE";
   version: number;
   createdAt: string;
@@ -33,6 +32,9 @@ export default function CurrentOrdersPage() {
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [cancelOrder, setCancelOrder] = useState<Order | null>(null);
   const [reason, setReason] = useState("");
+  const [editOrder, setEditOrder] = useState<Order | null>(null);
+  const [note, setNote] = useState("");
+  const [editError, setEditError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -65,11 +67,12 @@ export default function CurrentOrdersPage() {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  async function changeStatus(order: Order, action: "start" | "complete") {
+  async function complete(order: Order) {
+    if (busyId) return;
     setBusyId(order.id);
     setError("");
     try {
-      const response = await fetch(`/api/orders/${order.id}/${action}`, {
+      const response = await fetch(`/api/orders/${order.id}/complete`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ version: order.version }),
@@ -107,8 +110,30 @@ export default function CurrentOrdersPage() {
     }
   }
 
-  const queued = orders.filter((order) => order.status === "QUEUED");
-  const preparing = orders.filter((order) => order.status === "PREPARING");
+  async function saveNote(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editOrder || busyId) return;
+    setBusyId(editOrder.id);
+    setEditError("");
+    try {
+      const response = await fetch(`/api/orders/${editOrder.id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version: editOrder.version, note }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "요청사항을 저장하지 못했습니다.");
+      setOrders((current) => current.map((order) => order.id === result.order.id && order.version < result.order.version
+        ? { ...order, note: result.order.note, version: result.order.version }
+        : order));
+      setEditOrder(null);
+      await load();
+    } catch (failure) {
+      setEditError(failure instanceof Error ? failure.message : "요청사항을 저장하지 못했습니다.");
+    } finally {
+      setBusyId("");
+    }
+  }
 
   return (
     <section>
@@ -120,30 +145,33 @@ export default function CurrentOrdersPage() {
       </header>
       {error && <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 p-4 text-sm text-red-700"><span>{error}</span><button onClick={() => void load()} className="touch-target rounded-lg border border-red-200 px-3 font-medium">다시 시도</button></div>}
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <OrderColumn
-          title="제조 대기"
-          count={queued.length}
-          tone="green"
-          orders={queued}
-          role={role}
-          busyId={busyId}
-          onStart={(order) => void changeStatus(order, "start")}
-          onComplete={(order) => void changeStatus(order, "complete")}
-          onCancel={(order) => { setCancelOrder(order); setReason(""); }}
-        />
-        <OrderColumn
-          title="제조 중"
-          count={preparing.length}
-          tone="amber"
-          orders={preparing}
-          role={role}
-          busyId={busyId}
-          onStart={(order) => void changeStatus(order, "start")}
-          onComplete={(order) => void changeStatus(order, "complete")}
-          onCancel={(order) => { setCancelOrder(order); setReason(""); }}
-        />
-      </div>
+      <ActiveOrders
+        orders={orders}
+        role={role}
+        busyId={busyId}
+        onComplete={(order) => void complete(order)}
+        onCancel={(order) => { setCancelOrder(order); setReason(""); }}
+        onEdit={(order) => { setEditOrder(order); setNote(order.note ?? ""); setEditError(""); }}
+      />
+
+      {editOrder && (
+        <div className="fixed inset-0 z-30 flex items-end justify-center bg-[#102a24]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="note-title" className="w-full max-w-md rounded-t-3xl bg-white p-6 sm:rounded-3xl">
+            <h2 id="note-title" className="text-xl font-bold">요청사항 수정</h2>
+            <p className="mt-2 break-words text-sm text-[var(--muted)]">{editOrder.customerName} ({editOrder.orderNo})</p>
+            <form onSubmit={saveNote} className="mt-4 space-y-4">
+              <label className="block text-sm font-medium">요청사항
+                <textarea maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} rows={4} disabled={Boolean(busyId)} className="mt-2 w-full rounded-xl border border-[var(--line)] p-3" />
+              </label>
+              {editError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{editError}</p>}
+              <div className="flex gap-3">
+                <button type="button" disabled={Boolean(busyId)} onClick={() => setEditOrder(null)} className="touch-target flex-1 rounded-xl border border-[var(--line)]">닫기</button>
+                <button disabled={Boolean(busyId)} className="touch-target flex-1 rounded-xl bg-[var(--green)] font-semibold text-white disabled:opacity-60">{busyId ? "저장 중..." : "저장"}</button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       {cancelOrder && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-[#102a24]/55 backdrop-blur-[2px] p-0 sm:items-center sm:p-4">
@@ -167,36 +195,24 @@ export default function CurrentOrdersPage() {
   );
 }
 
-function OrderColumn({
-  title,
-  count,
-  tone,
-  orders,
-  role,
-  busyId,
-  onStart,
-  onComplete,
-  onCancel,
-}: {
-  title: string;
-  count: number;
-  tone: "green" | "amber";
+function ActiveOrders({ orders, role, busyId, onComplete, onCancel, onEdit }: {
   orders: Order[];
   role: string;
   busyId: string;
-  onStart: (order: Order) => void;
   onComplete: (order: Order) => void;
   onCancel: (order: Order) => void;
+  onEdit: (order: Order) => void;
 }) {
-  const preparing = tone === "amber";
+  const canEdit = role === "ADMIN" || role === "ORDER_STAFF";
+  const canComplete = role === "ADMIN" || role === "PRODUCTION_STAFF";
   return (
     <section className="min-w-0 rounded-3xl border border-[var(--line)] bg-[#edf1e9] p-3 sm:p-4">
-      <div className={`mb-4 flex items-center justify-between rounded-xl border px-4 py-3 ${preparing ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-[var(--green-soft)] text-[var(--green-dark)]"}`}>
-        <h2 className="font-bold">{title}</h2>
-        <span className="rounded-full bg-white/80 px-2.5 py-1 text-sm font-bold">{count}</span>
+      <div className="mb-4 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900">
+        <h2 className="font-bold">제조 중</h2>
+        <span className="rounded-full bg-white/80 px-2.5 py-1 text-sm font-bold">{orders.length}</span>
       </div>
       {orders.length === 0 ? <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-[var(--muted)]">주문이 없습니다.</div> : (
-        <div className="space-y-3">
+        <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
           {orders.map((order) => (
             <article key={order.id} className="pos-panel rounded-2xl border border-[var(--line)] bg-white p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -217,14 +233,11 @@ function OrderColumn({
               {order.note && <p className="mb-3 break-words rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">요청: {order.note}</p>}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3">
                 <strong>{won.format(order.totalAmount)}원</strong>
-                {(role === "ADMIN" || role === "PRODUCTION_STAFF") && (
-                  <div className="flex flex-wrap gap-2">
-                    {role === "ADMIN" && <button onClick={() => onCancel(order)} className="touch-target rounded-lg border border-red-200 px-3 text-sm text-red-700">취소</button>}
-                    {preparing
-                      ? <button disabled={busyId === order.id} onClick={() => onComplete(order)} className="touch-target rounded-lg bg-[var(--green)] px-4 text-sm font-semibold text-white disabled:opacity-60">{busyId === order.id ? "처리 중..." : "제조 완료"}</button>
-                      : <button disabled={busyId === order.id} onClick={() => onStart(order)} className="touch-target rounded-lg bg-[var(--green)] px-4 text-sm font-semibold text-white disabled:opacity-60">{busyId === order.id ? "처리 중..." : "제조 시작"}</button>}
-                  </div>
-                )}
+                <div className="flex flex-wrap gap-2">
+                  {canEdit && <button disabled={Boolean(busyId)} onClick={() => onEdit(order)} className="touch-target rounded-lg border border-[var(--line)] px-3 text-sm font-medium">수정</button>}
+                  {role === "ADMIN" && <button disabled={Boolean(busyId)} onClick={() => onCancel(order)} className="touch-target rounded-lg border border-red-200 px-3 text-sm text-red-700">취소</button>}
+                  {canComplete && <button disabled={Boolean(busyId)} onClick={() => onComplete(order)} className="touch-target rounded-lg bg-[var(--green)] px-4 text-sm font-semibold text-white disabled:opacity-60">{busyId === order.id ? "처리 중..." : "제조 완료"}</button>}
+                </div>
               </div>
             </article>
           ))}

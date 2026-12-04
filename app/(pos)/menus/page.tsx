@@ -209,7 +209,7 @@ export default function MenusPage() {
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block text-sm font-medium">가격 (원)
-                  <input name="price" type="number" min="0" max="100000000" step="1" required defaultValue={editing.price} className="touch-target mt-2 w-full rounded-xl border border-[var(--line)] px-3" />
+                  <input name="price" type="number" min="0" max="100000000" step="1" required defaultValue={editing.price} onFocus={(event) => event.currentTarget.select()} className="touch-target mt-2 w-full rounded-xl border border-[var(--line)] px-3" />
                 </label>
                 <label className="block text-sm font-medium">정렬 순서
                   <input name="sortOrder" type="number" min="0" step="1" defaultValue={editing.sortOrder} className="touch-target mt-2 w-full rounded-xl border border-[var(--line)] px-3" />

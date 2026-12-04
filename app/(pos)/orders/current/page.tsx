@@ -34,6 +34,7 @@ export default function CurrentOrdersPage() {
   const [reason, setReason] = useState("");
   const [editOrder, setEditOrder] = useState<Order | null>(null);
   const [note, setNote] = useState("");
+  const [pagerNumber, setPagerNumber] = useState("");
   const [editError, setEditError] = useState("");
 
   const load = useCallback(async () => {
@@ -110,7 +111,7 @@ export default function CurrentOrdersPage() {
     }
   }
 
-  async function saveNote(event: FormEvent<HTMLFormElement>) {
+  async function saveOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editOrder || busyId) return;
     setBusyId(editOrder.id);
@@ -119,17 +120,21 @@ export default function CurrentOrdersPage() {
       const response = await fetch(`/api/orders/${editOrder.id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ version: editOrder.version, note }),
+        body: JSON.stringify({
+          version: editOrder.version,
+          note,
+          pagerNumber: pagerNumber.trim() || undefined,
+        }),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "요청사항을 저장하지 못했습니다.");
+      if (!response.ok) throw new Error(result.error ?? "주문 변경 사항을 저장하지 못했습니다.");
       setOrders((current) => current.map((order) => order.id === result.order.id && order.version < result.order.version
-        ? { ...order, note: result.order.note, version: result.order.version }
+        ? { ...order, note: result.order.note, pagerNumber: result.order.pagerNumber, version: result.order.version }
         : order));
       setEditOrder(null);
       await load();
     } catch (failure) {
-      setEditError(failure instanceof Error ? failure.message : "요청사항을 저장하지 못했습니다.");
+      setEditError(failure instanceof Error ? failure.message : "주문 변경 사항을 저장하지 못했습니다.");
     } finally {
       setBusyId("");
     }
@@ -151,22 +156,30 @@ export default function CurrentOrdersPage() {
         busyId={busyId}
         onComplete={(order) => void complete(order)}
         onCancel={(order) => { setCancelOrder(order); setReason(""); }}
-        onEdit={(order) => { setEditOrder(order); setNote(order.note ?? ""); setEditError(""); }}
+        onEdit={(order) => {
+          setEditOrder(order);
+          setNote(order.note ?? "");
+          setPagerNumber(order.pagerNumber ?? "");
+          setEditError("");
+        }}
       />
 
       {editOrder && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-[#102a24]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">
-          <section role="dialog" aria-modal="true" aria-labelledby="note-title" className="w-full max-w-md rounded-t-3xl bg-white p-6 sm:rounded-3xl">
-            <h2 id="note-title" className="text-xl font-bold">요청사항 수정</h2>
+          <section role="dialog" aria-modal="true" aria-labelledby="order-edit-title" className="w-full max-w-md rounded-t-3xl bg-white p-6 sm:rounded-3xl">
+            <h2 id="order-edit-title" className="text-xl font-bold">주문 수정</h2>
             <p className="mt-2 break-words text-sm text-[var(--muted)]">{editOrder.customerName} ({editOrder.orderNo})</p>
-            <form onSubmit={saveNote} className="mt-4 space-y-4">
+            <form onSubmit={saveOrder} className="mt-4 space-y-4">
+              <label className="block text-sm font-medium">진동벨 번호
+                <input type="text" required={editOrder.pagerNumber !== null} maxLength={20} value={pagerNumber} onChange={(event) => setPagerNumber(event.target.value)} disabled={Boolean(busyId)} className="touch-target mt-2 w-full rounded-xl border border-[var(--line)] px-3" />
+              </label>
               <label className="block text-sm font-medium">요청사항
                 <textarea maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} rows={4} disabled={Boolean(busyId)} className="mt-2 w-full rounded-xl border border-[var(--line)] p-3" />
               </label>
               {editError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{editError}</p>}
               <div className="flex gap-3">
                 <button type="button" disabled={Boolean(busyId)} onClick={() => setEditOrder(null)} className="touch-target flex-1 rounded-xl border border-[var(--line)]">닫기</button>
-                <button disabled={Boolean(busyId)} className="touch-target flex-1 rounded-xl bg-[var(--green)] font-semibold text-white disabled:opacity-60">{busyId ? "저장 중..." : "저장"}</button>
+                <button disabled={Boolean(busyId) || (editOrder.pagerNumber !== null && !pagerNumber.trim())} className="touch-target flex-1 rounded-xl bg-[var(--green)] font-semibold text-white disabled:opacity-60">{busyId ? "저장 중..." : "저장"}</button>
               </div>
             </form>
           </section>

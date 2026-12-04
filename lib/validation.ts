@@ -13,6 +13,8 @@ export const menuInput = z.object({
   sortOrder: z.number().int().min(0).max(100_000).optional(),
 });
 
+export const pagerNumberInput = z.string().trim().min(1, "진동벨 번호를 입력해 주세요.").max(20, "진동벨 번호는 20자 이내로 입력해 주세요.");
+
 export const orderInput = z.object({
   items: z
     .array(
@@ -25,7 +27,7 @@ export const orderInput = z.object({
     .min(1)
     .max(100),
   customerName: z.string().trim().min(1).max(80),
-  pagerNumber: z.string().trim().min(1, "진동벨 번호를 입력해 주세요.").max(20, "진동벨 번호는 20자 이내로 입력해 주세요."),
+  pagerNumber: pagerNumberInput,
   note: z.string().trim().max(500).optional().nullable(),
   idempotencyKey: z.string().min(12).max(100),
 });

@@ -80,7 +80,9 @@ test("manual order payment, role restrictions, production and history work end t
   await expect(page.getByRole("status")).toContainText("수동 확인 완료");
   await page.getByRole("link", { name: "현재 주문" }).click();
   await page.getByRole("button", { name: "수정", exact: true }).click();
-  const noteDialog = page.getByRole("dialog", { name: "요청사항 수정" });
+  const noteDialog = page.getByRole("dialog", { name: "주문 수정" });
+  await expect(noteDialog.getByLabel("진동벨 번호")).toHaveValue("007");
+  await noteDialog.getByLabel("진동벨 번호").fill("A-007");
   await noteDialog.getByLabel("요청사항").fill("얼음 적게");
   await noteDialog.getByRole("button", { name: "저장" }).click();
   await expect(page.getByText("요청: 얼음 적게", { exact: true })).toBeVisible();
@@ -103,7 +105,7 @@ test("manual order payment, role restrictions, production and history work end t
   const currentResult = await currentResponse.json();
   const currentOrder = currentResult.orders.find((item: { orderNo: string }) => item.orderNo === orderNumber);
   expect(currentOrder.paymentConfirmation).toBeUndefined();
-  await expect(page.getByText("진동벨 007", { exact: true })).toBeVisible();
+  await expect(page.getByText("진동벨 A-007", { exact: true })).toBeVisible();
   expect(currentOrder.status).toBe("PREPARING");
   expect(currentOrder.items[0].quantity).toBe(1);
   expect(currentOrder.note).toBe("얼음 적게");
@@ -119,7 +121,7 @@ test("manual order payment, role restrictions, production and history work end t
   const historyResult = await historyResponse.json();
   const historyOrder = historyResult.orders.find((item: { orderNo: string }) => item.orderNo === orderNumber);
   expect(historyOrder.status).toBe("COMPLETED");
-  expect(historyOrder.pagerNumber).toBe("007");
+  expect(historyOrder.pagerNumber).toBe("A-007");
   expect(historyOrder.paymentConfirmation.payerName).toBeUndefined();
   expect(historyOrder.paymentConfirmation.note).toBeUndefined();
   expect(historyResult.totals.confirmedAmount).toBe(4000);

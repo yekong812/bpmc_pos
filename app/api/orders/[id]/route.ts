@@ -5,9 +5,12 @@ import { db } from "@/lib/db";
 import { assertSameOrigin, errorResponse, HttpError, readJson } from "@/lib/http";
 
 import { z } from "zod";
-import { versionInput } from "@/lib/validation";
+import { pagerNumberInput, versionInput } from "@/lib/validation";
 
-const noteInput = versionInput.extend({ note: z.string().trim().max(500) }).strict();
+const orderEditInput = versionInput.extend({
+  note: z.string().trim().max(500),
+  pagerNumber: pagerNumberInput.optional(),
+}).strict();
 
 export async function GET(
   _request: Request,
@@ -46,13 +49,17 @@ export async function PATCH(
   try {
     assertSameOrigin(request);
     const user = await requireUser([Role.ADMIN, Role.ORDER_STAFF]);
-    const { version, note } = noteInput.parse(await readJson(request));
+    const { version, note, pagerNumber } = orderEditInput.parse(await readJson(request));
     const { id } = await params;
 
     const order = await db.$transaction(async (tx) => {
       const updated = await tx.order.updateMany({
         where: { id, version, status: OrderStatus.PREPARING },
-        data: { note: note || null, version: { increment: 1 } },
+        data: {
+          note: note || null,
+          ...(pagerNumber !== undefined ? { pagerNumber } : {}),
+          version: { increment: 1 },
+        },
       });
       if (updated.count === 0) {
         const exists = await tx.order.findUnique({ where: { id }, select: { id: true } });
@@ -60,11 +67,11 @@ export async function PATCH(
         throw new HttpError(409, "주문이 변경되었거나 제조가 끝났습니다. 목록에서 다시 확인해 주세요.");
       }
       await tx.auditLog.create({
-        data: { actorId: user.id, orderId: id, entityId: id, action: "ORDER_NOTE_UPDATED" },
+        data: { actorId: user.id, orderId: id, entityId: id, action: pagerNumber !== undefined ? "ORDER_DETAILS_UPDATED" : "ORDER_NOTE_UPDATED" },
       });
       return tx.order.findUniqueOrThrow({
         where: { id },
-        select: { id: true, note: true, version: true },
+        select: { id: true, note: true, pagerNumber: true, version: true },
       });
     });
     return NextResponse.json({ order });

@@ -187,6 +187,7 @@ export default function HistoryPage() {
                     <strong>{order.orderNo}</strong>
                     <StatusBadge status={order.status} />
                     <PaymentBadge status={order.paymentStatus} />
+                    {order.pagerNumber && <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--green-dark)]">진동벨 {order.pagerNumber}</span>}
                   </span>
                   <span className="mt-2 block text-sm">{order.customerName} <span className="text-[var(--muted)]">· {dateTime.format(new Date(order.createdAt))}</span></span>
                   <span className="mt-1 block break-words text-sm text-[var(--muted)]">{order.items.map((item) => `${item.menuNameSnapshot} x ${item.quantity}`).join(", ")}</span>

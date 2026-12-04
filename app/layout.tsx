@@ -3,7 +3,7 @@ import "@fontsource-variable/noto-sans-kr";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Simple POS",
+  title: "BPMC POS",
   description: "주문 접수와 제조 진행을 위한 내부 POS",
 };
 

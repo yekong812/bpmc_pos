@@ -18,7 +18,7 @@ async function logout(page: import("@playwright/test").Page) {
 test("manual order payment, role restrictions, production and history work end to end", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Simple POS" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "BPMC POS" })).toBeVisible();
   await login(page, "e2e-admin", "E2E-Admin-Password-42!");
 
   await page.getByRole("link", { name: "메뉴 관리" }).click();

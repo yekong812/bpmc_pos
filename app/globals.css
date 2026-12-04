@@ -128,16 +128,16 @@ button {
 }
 
 .pos-brand-mark {
-  display: grid;
+  display: block;
   flex: none;
   width: 42px;
   height: 42px;
-  place-items: center;
-  border-radius: 13px;
-  background: #dbeddf;
-  color: var(--sidebar);
-  font-size: 1.35rem;
-  font-weight: 800;
+  background: url("/icon.svg") center / contain no-repeat;
+}
+
+.pos-mobile-bar .pos-brand-mark {
+  width: 28px;
+  height: 28px;
 }
 
 .pos-mobile-bar {

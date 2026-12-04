@@ -38,10 +38,10 @@ export function PosShell({
     <div className="pos-shell flex">
       <aside className="pos-sidebar flex min-h-screen flex-col border-r border-white/10 px-4 py-6">
         <Link href="/orders/new" className="brand-block mb-10 flex items-center gap-3 px-2">
-          <span className="pos-brand-mark">P</span>
+          <span aria-hidden="true" className="pos-brand-mark" />
           <span>
-            <span className="block text-base font-bold tracking-tight">Simple POS</span>
-            <span className="text-xs text-emerald-100/70">매장 주문 관리</span>
+            <span className="block text-base font-bold tracking-tight">BPMC POS</span>
+            <span className="text-xs text-emerald-100/70">READY PLACE</span>
           </span>
         </Link>
         <nav className="flex flex-1 flex-col gap-1" aria-label="주 메뉴">
@@ -73,7 +73,10 @@ export function PosShell({
       <main className="pos-content pos-main min-h-screen p-4 sm:p-6 lg:p-9">
         <div className="mx-auto w-full max-w-[1440px]">
           <div className="pos-mobile-bar pos-panel mb-4 items-center justify-between gap-2 rounded-2xl border border-[var(--line)] bg-white px-3 py-1.5">
-            <span className="truncate text-sm font-semibold">Simple POS · {user.displayName}</span>
+            <div className="flex min-w-0 items-center gap-2">
+              <span aria-hidden="true" className="pos-brand-mark" />
+              <span className="truncate text-sm font-semibold">BPMC POS · {user.displayName}</span>
+            </div>
             <button onClick={logout} className="touch-target px-3 text-sm text-slate-600">로그아웃</button>
           </div>
           {children}

@@ -39,9 +39,9 @@ export default function LoginPage() {
     <main className="pos-login flex min-h-screen items-center justify-center px-4 py-10">
       <section className="pos-panel w-full max-w-md overflow-hidden rounded-[2rem] border border-[var(--line)] bg-white">
         <header className="pos-login-accent flex items-center gap-4 px-7 py-7 text-white sm:px-10">
-          <div aria-hidden="true" className="pos-brand-mark">P</div>
+          <span aria-hidden="true" className="pos-brand-mark" />
           <div>
-            <h1 className="text-2xl font-bold tracking-tight">Simple POS</h1>
+            <h1 className="text-2xl font-bold tracking-tight">BPMC POS</h1>
             <p className="mt-1 text-sm text-emerald-100">매장 계정으로 로그인해 주세요.</p>
           </div>
         </header>

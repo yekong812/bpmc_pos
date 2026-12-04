@@ -422,3 +422,59 @@ test("deleting a menu hides it from sale and preserves its existing order snapsh
   expect(retained.status()).toBe(200);
   expect((await retained.json()).order.items[0].menuNameSnapshot).toBe("삭제 검증 메뉴");
 });
+
+test("administrators can select and bulk-delete visible history without losing original orders", async ({ page }) => {
+  await login(page, "e2e-admin", "E2E-Admin-Password-42!");
+  const headers = { Origin: origin };
+  const menuResponse = await page.request.post("/api/menus", { headers, data: { name: "일괄 삭제 검증 메뉴" } });
+  expect(menuResponse.status()).toBe(201);
+  const { menu } = await menuResponse.json();
+  const ids: string[] = [];
+  for (const number of [1, 2, 3]) {
+    const created = await page.request.post("/api/orders", {
+      headers,
+      data: {
+        customerName: `이력일괄삭제검증 ${number}`,
+        pagerNumber: String(number),
+        idempotencyKey: `e2e-history-delete-${number}`,
+        items: [{ menuId: menu.id, quantity: 1 }],
+      },
+    });
+    expect(created.status()).toBe(201);
+    const { order } = await created.json();
+    ids.push(order.id);
+    if (number === 3) continue;
+    const completed = await page.request.post(`/api/orders/${order.id}/complete`, {
+      headers, data: { version: order.version },
+    });
+    expect(completed.status()).toBe(200);
+  }
+  const mixed = await page.request.delete("/api/history", { headers, data: { orderIds: [ids[0], ids[2]] } });
+  expect(mixed.status()).toBe(409);
+
+  await page.getByRole("link", { name: "주문 History" }).click();
+  await page.getByLabel("주문자명 / 주문번호").fill("이력일괄삭제검증");
+  await page.getByRole("button", { name: "조회", exact: true }).click();
+  await expect(page.getByText(/검색 결과 2건/)).toBeVisible();
+  const all = page.getByRole("checkbox", { name: "이 페이지 전체 선택" });
+  const first = page.getByRole("checkbox", { name: /이력일괄삭제검증 1/ });
+  await first.check();
+  await expect(all).toHaveJSProperty("indeterminate", true);
+  await all.check();
+  const deleteButton = page.getByRole("button", { name: "선택 삭제 (2건)" });
+  await deleteButton.click();
+  const dialog = page.getByRole("dialog", { name: "선택한 주문 이력을 삭제할까요?" });
+  await dialog.getByRole("button", { name: "이력 삭제" }).click();
+  await expect(page.getByRole("status")).toContainText("2건을 History에서 삭제했습니다.");
+  await expect(page.getByText(/검색 결과 0건/)).toBeVisible();
+
+  const original = await page.request.get(`/api/orders/${ids[0]}`);
+  expect(original.status()).toBe(200);
+  expect((await original.json()).order.status).toBe("COMPLETED");
+  const csv = await page.request.get(`/api/history?${new URLSearchParams({ q: "이력일괄삭제검증", format: "csv" })}`);
+  expect(await csv.text()).not.toContain("이력일괄삭제검증");
+  await logout(page);
+  await login(page, "e2e-orders", "E2E-Order-Password-42!");
+  const forbidden = await page.request.delete("/api/history", { headers, data: { orderIds: [ids[2]] } });
+  expect(forbidden.status()).toBe(403);
+});

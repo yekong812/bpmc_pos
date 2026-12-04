@@ -1,16 +1,27 @@
 import { menuNameWithTemperature } from "@/lib/menu-temperature";
-import { OrderStatus, PaymentStatus, Prisma } from "@prisma/client";
+import { OrderStatus, PaymentStatus, Prisma, Role } from "@prisma/client";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { createCsv } from "@/lib/csv";
 import { createHistoryWorkbook } from "@/lib/history-workbook";
 import { kstDayRange } from "@/lib/dates";
 import { db } from "@/lib/db";
-import { errorResponse, HttpError } from "@/lib/http";
+import { assertSameOrigin, errorResponse, HttpError, readJson } from "@/lib/http";
+
+const historyPageSize = 100;
+const visibleHistory = {
+  status: { in: [OrderStatus.COMPLETED, OrderStatus.CANCELLED] },
+  historyDeletedAt: null,
+} satisfies Prisma.OrderWhereInput;
+
+const deleteHistoryInput = z.object({
+  orderIds: z.array(z.string().min(1).max(128)).min(1).max(historyPageSize),
+}).strict();
 
 export async function GET(request: Request) {
   try {
-    await requireUser();
+    const user = await requireUser();
     const params = new URL(request.url).searchParams;
     const from = params.get("from");
     const to = params.get("to");
@@ -28,7 +39,7 @@ export async function GET(request: Request) {
     if (q) filters.push({ OR: [{ orderNo: { contains: q } }, { customerName: { contains: q } }] });
     if (paymentStatus !== "ALL") filters.push({ paymentStatus: paymentStatus as PaymentStatus });
     const where: Prisma.OrderWhereInput = {
-      status: { in: [OrderStatus.COMPLETED, OrderStatus.CANCELLED] },
+      ...visibleHistory,
       AND: filters,
     };
 
@@ -92,7 +103,6 @@ export async function GET(request: Request) {
     if (!Number.isInteger(pageValue) || pageValue < 0 || pageValue > 100_000) {
       throw new HttpError(400, "페이지 번호가 올바르지 않습니다.");
     }
-    const pageSize = 100;
     const completedWhere: Prisma.OrderWhereInput = {
       ...where,
       status: OrderStatus.COMPLETED,
@@ -104,8 +114,8 @@ export async function GET(request: Request) {
       db.order.findMany({
         where,
         orderBy,
-        skip: pageValue * pageSize,
-        take: pageSize,
+        skip: pageValue * historyPageSize,
+        take: historyPageSize,
         include: {
           items: true,
           paymentConfirmation: {
@@ -128,7 +138,8 @@ export async function GET(request: Request) {
       orders,
       total,
       page: pageValue,
-      pageSize,
+      pageSize: historyPageSize,
+      canDelete: user.role === Role.ADMIN,
       totals: {
         completedOrders: completedCount,
         soldQuantity: soldItems._sum.quantity ?? 0,
@@ -136,6 +147,34 @@ export async function GET(request: Request) {
         basis: "완료 주문 기준 · 취소 제외 · 무료 주문 금액 0원",
       },
     });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    assertSameOrigin(request);
+    const admin = await requireUser([Role.ADMIN]);
+    const input = deleteHistoryInput.parse(await readJson(request));
+    const orderIds = [...new Set(input.orderIds)];
+
+    await db.$transaction(async (tx) => {
+      const updated = await tx.order.updateMany({
+        where: { ...visibleHistory, id: { in: orderIds } },
+        data: { historyDeletedAt: new Date() },
+      });
+      if (updated.count !== orderIds.length) {
+        throw new HttpError(409, "이미 삭제됐거나 이력에 없는 주문이 포함되어 있습니다. 목록을 다시 조회해 주세요.");
+      }
+      await tx.auditLog.createMany({
+        data: orderIds.map((id) => ({
+          actorId: admin.id, orderId: id, entityId: id, action: "ORDER_HISTORY_DELETED",
+        })),
+      });
+    });
+
+    return NextResponse.json({ deleted: orderIds.length });
   } catch (error) {
     return errorResponse(error);
   }

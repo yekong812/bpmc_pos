@@ -101,6 +101,7 @@ model Order {
   completedAt         DateTime?
   cancelledAt         DateTime?
   closedAt            DateTime?
+  historyDeletedAt    DateTime?
 
   @@index([status, createdAt])
   @@index([paymentStatus, createdAt])

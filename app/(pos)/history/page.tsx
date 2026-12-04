@@ -3,7 +3,7 @@
 import type { MenuTemperature } from "@prisma/client";
 import { menuNameWithTemperature } from "@/lib/menu-temperature";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 type HistoryOrder = {
   id: string;
@@ -55,6 +55,19 @@ export default function HistoryPage() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
+  const [canDelete, setCanDelete] = useState(false);
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
+  const [reloadKey, setReloadKey] = useState(0);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteMessage, setDeleteMessage] = useState("");
+  const selectAll = useRef<HTMLInputElement>(null);
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const allChecked = orders.length > 0 && orders.every((order) => checkedIds.has(order.id));
+
+  useEffect(() => {
+    if (selectAll.current) selectAll.current.indeterminate = checkedIds.size > 0 && !allChecked;
+  }, [checkedIds, allChecked, loading]);
 
   const load = useCallback(async (signal: AbortSignal) => {
     setLoading(true);
@@ -74,8 +87,14 @@ export default function HistoryPage() {
       setOrders(result.orders);
       setTotal(result.total);
       setTotals(result.totals);
+      setCanDelete(result.canDelete);
+      const lastPage = Math.max(0, Math.ceil(result.total / result.pageSize) - 1);
+      if (page > lastPage) setPage(lastPage);
     } catch (reason) {
-      if (!signal.aborted) setError(reason instanceof Error ? reason.message : "서버 연결을 확인해 주세요.");
+      if (!signal.aborted) {
+        setOrders([]);
+        setError(reason instanceof Error ? reason.message : "서버 연결을 확인해 주세요.");
+      }
     } finally {
       if (!signal.aborted) setLoading(false);
     }
@@ -88,10 +107,13 @@ export default function HistoryPage() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [load]);
+  }, [load, reloadKey]);
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setCheckedIds(new Set());
+    setDeleteMessage("");
+    setLoading(true);
     setPage(0);
     setApplied({ from, to, q: search.trim(), paymentStatus });
   }
@@ -128,6 +150,47 @@ export default function HistoryPage() {
     }
   }
 
+  function goToPage(next: number) {
+    setCheckedIds(new Set());
+    setDeleteMessage("");
+    setLoading(true);
+    setPage(next);
+  }
+
+  function toggleOrder(id: string) {
+    setCheckedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  async function deleteSelected(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canDelete || !checkedIds.size || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const response = await fetch("/api/history", {
+        method: "DELETE",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ orderIds: [...checkedIds] }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "주문 이력을 삭제하지 못했습니다.");
+      setCheckedIds(new Set());
+      setDeleteMessage(`${result.deleted}건을 History에서 삭제했습니다.`);
+      setLoading(true);
+      setReloadKey((value) => value + 1);
+      deleteDialog.current?.close();
+    } catch (reason) {
+      setDeleteError(reason instanceof Error ? reason.message : "주문 이력을 삭제하지 못했습니다.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   const pages = Math.max(1, Math.ceil(total / 100));
 
   return (
@@ -158,6 +221,7 @@ export default function HistoryPage() {
         <button className="touch-target rounded-xl bg-[var(--green)] px-5 font-semibold text-white">조회</button>
       </form>
 
+      {deleteMessage && <p role="status" className="mb-4 rounded-xl bg-[var(--green-soft)] p-3 text-sm text-[var(--green-dark)]">{deleteMessage}</p>}
       {error && <p role="alert" className="mb-5 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
 
       {totals && (
@@ -171,8 +235,22 @@ export default function HistoryPage() {
         </section>
       )}
 
-      <div className="mb-3 flex items-center justify-between text-sm text-[var(--muted)]">
-        <span>검색 결과 {won.format(total)}건{total > 0 && ` · ${page + 1}/${pages} 페이지`}</span>
+      <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-[var(--muted)]">
+        {canDelete && !loading && orders.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="touch-target flex items-center gap-2 px-2">
+              <input ref={selectAll} type="checkbox" checked={allChecked} onChange={() => setCheckedIds(new Set(allChecked ? [] : orders.map((order) => order.id)))} className="size-5 accent-[var(--green)]" />
+              이 페이지 전체 선택
+            </label>
+            <button type="button" disabled={!checkedIds.size || deleting} onClick={() => {
+              setDeleteError("");
+              deleteDialog.current?.showModal();
+            }} className="touch-target rounded-xl border border-red-200 bg-white px-4 font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">
+              선택 삭제{checkedIds.size > 0 && ` (${checkedIds.size}건)`}
+            </button>
+          </div>
+        )}
+        <span className="ms-auto">검색 결과 {won.format(total)}건{total > 0 && ` · ${page + 1}/${pages} 페이지`}</span>
       </div>
 
       {loading ? <div className="pos-panel rounded-2xl border border-[var(--line)] bg-white p-10 text-center text-sm text-[var(--muted)]">이력을 불러오는 중입니다...</div> : orders.length === 0 ? (
@@ -180,32 +258,55 @@ export default function HistoryPage() {
       ) : (
         <div className="space-y-3">
           {orders.map((order) => (
-            <button key={order.id} onClick={() => setSelected(order)} className="block w-full pos-panel rounded-2xl border border-[var(--line)] bg-white p-4 text-left transition hover:border-slate-300">
-              <span className="flex flex-wrap items-start justify-between gap-3">
-                <span>
-                  <span className="flex flex-wrap items-center gap-2">
-                    <strong className="min-w-0 break-words text-base">{order.customerName}</strong>
-                    <StatusBadge status={order.status} />
-                    <PaymentBadge status={order.paymentStatus} />
-                    {order.pagerNumber && <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--green-dark)]">진동벨 {order.pagerNumber}</span>}
+            <article key={order.id} className="pos-panel flex items-stretch rounded-2xl border border-[var(--line)] bg-white transition hover:border-slate-300">
+              {canDelete && (
+                <label className="flex min-w-11 shrink-0 items-center justify-center ps-2">
+                  <input type="checkbox" aria-label={`${order.customerName} (${order.orderNo}) 선택`} checked={checkedIds.has(order.id)} onChange={() => toggleOrder(order.id)} className="size-5 accent-[var(--green)]" />
+                </label>
+              )}
+              <button onClick={() => setSelected(order)} className="block min-w-0 flex-1 rounded-2xl p-4 text-left">
+                <span className="flex flex-wrap items-start justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <strong className="min-w-0 break-words text-base">{order.customerName}</strong>
+                      <StatusBadge status={order.status} />
+                      <PaymentBadge status={order.paymentStatus} />
+                      {order.pagerNumber && <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--green-dark)]">진동벨 {order.pagerNumber}</span>}
+                    </span>
+                    <span className="mt-2 block text-xs text-[var(--muted)]">({order.orderNo}){order.closedAt && ` · ${order.status === "CANCELLED" ? "취소" : "완료"} ${dateTime.format(new Date(order.closedAt))}`}</span>
+                    <span className="mt-1 block break-words text-sm text-[var(--muted)]">{order.items.map((item) => `${menuNameWithTemperature(item.menuNameSnapshot, item.temperature)} x ${item.quantity}`).join(", ")}</span>
                   </span>
-                  <span className="mt-2 block text-xs text-[var(--muted)]">({order.orderNo}){order.closedAt && ` · ${order.status === "CANCELLED" ? "취소" : "완료"} ${dateTime.format(new Date(order.closedAt))}`}</span>
-                  <span className="mt-1 block break-words text-sm text-[var(--muted)]">{order.items.map((item) => `${menuNameWithTemperature(item.menuNameSnapshot, item.temperature)} x ${item.quantity}`).join(", ")}</span>
+                  <span className="whitespace-nowrap text-right">
+                    <strong className="block">{won.format(order.totalAmount)}원</strong>
+                    <span className="mt-2 block text-xs text-[var(--muted)]">상세 보기 ›</span>
+                  </span>
                 </span>
-                <span className="whitespace-nowrap text-right">
-                  <strong className="block">{won.format(order.totalAmount)}원</strong>
-                  <span className="mt-2 block text-xs text-[var(--muted)]">상세 보기 ›</span>
-                </span>
-              </span>
-            </button>
+              </button>
+            </article>
           ))}
         </div>
       )}
 
       <div className="mt-5 flex justify-center gap-3">
-        <button disabled={page === 0 || loading} onClick={() => setPage((value) => Math.max(0, value - 1))} className="touch-target rounded-xl border border-[var(--line)] bg-white px-4 text-sm disabled:opacity-50">이전</button>
-        <button disabled={page + 1 >= pages || loading} onClick={() => setPage((value) => value + 1)} className="touch-target rounded-xl border border-[var(--line)] bg-white px-4 text-sm disabled:opacity-50">다음</button>
+        <button disabled={page === 0 || loading} onClick={() => goToPage(page - 1)} className="touch-target rounded-xl border border-[var(--line)] bg-white px-4 text-sm disabled:opacity-50">이전</button>
+        <button disabled={page + 1 >= pages || loading} onClick={() => goToPage(page + 1)} className="touch-target rounded-xl border border-[var(--line)] bg-white px-4 text-sm disabled:opacity-50">다음</button>
       </div>
+
+      <dialog
+        ref={deleteDialog}
+        aria-labelledby="history-delete-title"
+        aria-describedby="history-delete-description"
+        onCancel={(event) => { if (deleting) event.preventDefault(); }}
+        className="pos-panel fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-3xl border border-[var(--line)] bg-white p-6 text-[var(--ink)] backdrop:bg-[#102a24]/55 backdrop:backdrop-blur-[2px]"
+      >
+        <h2 id="history-delete-title" className="text-xl font-bold">선택한 주문 이력을 삭제할까요?</h2>
+        <p id="history-delete-description" className="mt-3 text-sm text-[var(--muted)]">선택한 {checkedIds.size}건은 History 목록, 집계, 엑셀에서 제외됩니다. 원본 주문과 결제 기록은 보존됩니다.</p>
+        {deleteError && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{deleteError}</p>}
+        <form onSubmit={deleteSelected} className="mt-5 flex gap-3">
+          <button type="button" disabled={deleting} onClick={() => deleteDialog.current?.close()} className="touch-target flex-1 rounded-xl border border-[var(--line)] font-medium">돌아가기</button>
+          <button type="submit" disabled={deleting} className="touch-target flex-1 rounded-xl bg-red-700 font-semibold text-white hover:bg-red-800 disabled:opacity-60">{deleting ? "삭제 중..." : "이력 삭제"}</button>
+        </form>
+      </dialog>
 
       {selected && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-[#102a24]/55 backdrop-blur-[2px] p-0 sm:items-center sm:p-4">

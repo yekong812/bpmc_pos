@@ -93,9 +93,11 @@ model Order {
   createdAt           DateTime             @default(now())
   completedAt         DateTime?
   cancelledAt         DateTime?
+  closedAt            DateTime?
 
   @@index([status, createdAt])
   @@index([paymentStatus, createdAt])
+  @@index([closedAt, id])
   @@index([createdAt])
 }
 

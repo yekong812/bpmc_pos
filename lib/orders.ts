@@ -56,13 +56,14 @@ export async function transitionOrder(input: {
       if (!cancellation && current.paymentStatus === PaymentStatus.PENDING) {
         throw new HttpError(409, "결제 대기 주문은 제조를 처리할 수 없습니다.");
       }
+      const closedAt = new Date();
       const updated = await tx.order.updateMany({
         where: { id: input.orderId, version: input.version, status: from },
         data: {
           status: to,
           version: { increment: 1 },
-          ...(input.action === "complete" ? { completedAt: new Date() } : {}),
-          ...(input.action === "cancel" ? { cancelledAt: new Date() } : {}),
+          ...(input.action === "complete" ? { completedAt: closedAt, closedAt } : {}),
+          ...(input.action === "cancel" ? { cancelledAt: closedAt, closedAt } : {}),
         },
       });
       if (updated.count !== 1) throw new HttpError(409, "주문이 다른 기기에서 변경되었습니다.");

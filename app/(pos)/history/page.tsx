@@ -14,6 +14,7 @@ type HistoryOrder = {
   createdAt: string;
   completedAt: string | null;
   cancelledAt: string | null;
+  closedAt: string | null;
   items: { menuNameSnapshot: string; unitPrice: number; quantity: number; subtotal: number }[];
   paymentConfirmation: {
     confirmedAmount: number;
@@ -185,7 +186,7 @@ export default function HistoryPage() {
                     <PaymentBadge status={order.paymentStatus} />
                     {order.pagerNumber && <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--green-dark)]">진동벨 {order.pagerNumber}</span>}
                   </span>
-                  <span className="mt-2 block text-xs text-[var(--muted)]">({order.orderNo}) · {dateTime.format(new Date(order.createdAt))}</span>
+                  <span className="mt-2 block text-xs text-[var(--muted)]">({order.orderNo}){order.closedAt && ` · ${order.status === "CANCELLED" ? "취소" : "완료"} ${dateTime.format(new Date(order.closedAt))}`}</span>
                   <span className="mt-1 block break-words text-sm text-[var(--muted)]">{order.items.map((item) => `${item.menuNameSnapshot} x ${item.quantity}`).join(", ")}</span>
                 </span>
                 <span className="whitespace-nowrap text-right">

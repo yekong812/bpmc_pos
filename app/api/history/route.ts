@@ -30,10 +30,12 @@ export async function GET(request: Request) {
       AND: filters,
     };
 
+    const orderBy: Prisma.OrderOrderByWithRelationInput[] = [{ closedAt: "desc" }, { id: "desc" }];
+
     if (format === "csv") {
       const orders = await db.order.findMany({
         where,
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        orderBy,
         take: 10_001,
         include: {
           items: true,
@@ -89,7 +91,7 @@ export async function GET(request: Request) {
     const [orders, total, completedCount, confirmedRevenue, soldItems] = await db.$transaction([
       db.order.findMany({
         where,
-        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        orderBy,
         skip: pageValue * pageSize,
         take: pageSize,
         include: {

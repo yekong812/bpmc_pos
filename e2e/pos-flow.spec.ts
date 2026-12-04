@@ -261,3 +261,49 @@ test("second browser observes new orders and resumes polling after reconnecting"
     await second.close();
   }
 });
+
+test("history and CSV sort across completed and cancelled orders by processing time", async ({ page }) => {
+  await login(page, "e2e-admin", "E2E-Admin-Password-42!");
+  const headers = { Origin: origin };
+  const menuResponse = await page.request.post("/api/menus", { headers, data: { name: "이력 정렬 메뉴" } });
+  expect(menuResponse.status()).toBe(201);
+  const { menu } = await menuResponse.json();
+
+  const createOrder = async (sequence: number) => {
+    const response = await page.request.post("/api/orders", {
+      headers,
+      data: {
+        customerName: `처리순서검증 ${sequence}`,
+        pagerNumber: String(sequence),
+        idempotencyKey: `e2e-history-processing-order-${sequence}`,
+        items: [{ menuId: menu.id, quantity: 1 }],
+      },
+    });
+    expect(response.status()).toBe(201);
+    return (await response.json()).order;
+  };
+  const first = await createOrder(1);
+  const second = await createOrder(2);
+  const completed = await page.request.post(`/api/orders/${second.id}/complete`, {
+    headers, data: { version: second.version },
+  });
+  expect(completed.status()).toBe(200);
+  const cancelled = await page.request.post(`/api/orders/${first.id}/cancel`, {
+    headers, data: { version: first.version, reason: "처리순서검증" },
+  });
+  expect(cancelled.status()).toBe(200);
+
+  const query = new URLSearchParams({ q: "처리순서검증" });
+  const history = await page.request.get(`/api/history?${query}`);
+  expect(history.status()).toBe(200);
+  const { orders } = await history.json();
+  expect(orders.map((order: { id: string }) => order.id)).toEqual([first.id, second.id]);
+  expect(orders[0].closedAt).toBe(orders[0].cancelledAt);
+  expect(orders[1].closedAt).toBe(orders[1].completedAt);
+
+  const csv = await page.request.get(`/api/history?${query}&format=csv`);
+  expect(csv.status()).toBe(200);
+  const [, firstRow, secondRow] = (await csv.text()).split("\r\n");
+  expect(firstRow).toContain(first.orderNo);
+  expect(secondRow).toContain(second.orderNo);
+});

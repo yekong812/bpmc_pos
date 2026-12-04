@@ -34,13 +34,11 @@ export function errorResponse(error: unknown) {
 export function assertSameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   try {
-    const expected = new URL(process.env.APP_URL || request.url);
-    if (
-      !origin ||
-      origin !== expected.origin
-    ) {
-      throw new HttpError(403, "요청 출처를 확인할 수 없습니다.");
+    const allowed = [process.env.APP_URL || request.url, process.env.APP_ADDITIONAL_ORIGIN];
+    if (!origin || !allowed.some((value) => value && new URL(value).origin === origin)) {
+      throw new HttpError(403, "접속 주소가 서버 설정과 일치하지 않습니다.");
     }
+    return origin;
   } catch (error) {
     if (error instanceof HttpError) throw error;
     throw new HttpError(403, "요청 출처를 확인할 수 없습니다.");

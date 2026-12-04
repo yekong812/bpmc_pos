@@ -15,7 +15,7 @@ const MAX_ATTEMPTS = 10;
 
 export async function POST(request: Request) {
   try {
-    assertSameOrigin(request);
+    const origin = assertSameOrigin(request);
     const body = credentialsSchema.parse(await readJson(request));
     const key = body.username;
     const now = Date.now();
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
       throw new HttpError(401, "아이디 또는 비밀번호를 확인해 주세요.");
     }
     attempts.delete(key);
-    await createSession(user.id);
+    await createSession(user.id, origin);
     return NextResponse.json({
       user: {
         id: user.id,

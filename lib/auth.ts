@@ -18,7 +18,7 @@ function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export async function createSession(userId: string) {
+export async function createSession(userId: string, origin: string) {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000);
   await db.session.create({
@@ -28,7 +28,7 @@ export async function createSession(userId: string) {
   cookieStore.set(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "strict",
-    secure: (process.env.APP_URL ?? "http://localhost:3000").startsWith("https://"),
+    secure: origin.startsWith("https://"),
     path: "/",
     expires: expiresAt,
   });

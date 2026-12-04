@@ -28,7 +28,7 @@ npm run db:seed
 npm run dev -- --hostname 0.0.0.0
 ```
 
-브라우저에서 `http://localhost:4000`을 엽니다. 태블릿 등 같은 사설망 기기에서는 서버의 LAN 주소와 `:4000`을 사용합니다. 이때 `.env`의 `APP_URL`도 접속 주소에 맞춥니다. `APP_URL`이 `https://`이면 로그인 쿠키에 `Secure`가 적용됩니다. 변경 요청의 출처는 `APP_URL`과 일치해야 하므로 모든 기기에서 동일한 주소를 사용합니다. 인터넷에 직접 공개하지 마세요. 외부 접근은 HTTPS 리버스 프록시 또는 Tailscale 같은 인증된 사설 네트워크를 권장합니다.
+브라우저에서 `http://localhost:4000`을 엽니다. 태블릿 등 같은 사설망 기기에서는 서버의 LAN 주소와 `:4000`을 사용합니다. 이때 `.env`의 `APP_URL`도 접속 주소에 맞춥니다. `APP_URL`이 `https://`이면 로그인 쿠키에 `Secure`가 적용됩니다. 변경 요청의 출처는 `APP_URL` 또는 `APP_ADDITIONAL_ORIGIN`에 설정한 주소와 일치해야 합니다. 로컬과 Tailscale을 함께 쓰려면 `APP_URL`은 로컬 주소로 두고, `APP_ADDITIONAL_ORIGIN`에 태블릿에서 여는 Tailscale HTTPS 주소를 입력한 뒤 개발 서버를 재시작합니다. 인터넷에 직접 공개하지 마세요. 외부 접근은 HTTPS 리버스 프록시 또는 Tailscale 같은 인증된 사설 네트워크를 권장합니다.
 
 SQLite DB는 `storage/pos.db`, 메뉴 이미지는 `storage/uploads/`에 저장됩니다. 두 경로는 Git에서 제외됩니다. 이미지는 JPEG/PNG/WebP만 허용하며 파일 크기는 5MB 이하입니다.
 

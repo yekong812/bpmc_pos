@@ -22,8 +22,10 @@ export default function LoginPage() {
           password: form.get("password"),
         }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "로그인하지 못했습니다.");
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        throw new Error(result?.error ?? "로그인 요청이 차단되었거나 서버에 연결할 수 없습니다.");
+      }
       router.replace("/orders/new");
       router.refresh();
     } catch (reason) {

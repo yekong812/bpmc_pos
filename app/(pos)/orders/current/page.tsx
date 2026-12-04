@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 type Order = {
   id: string;
@@ -36,6 +36,9 @@ export default function CurrentOrdersPage() {
   const [note, setNote] = useState("");
   const [pagerNumber, setPagerNumber] = useState("");
   const [editError, setEditError] = useState("");
+  const [completeOrder, setCompleteOrder] = useState<Order | null>(null);
+  const [completeError, setCompleteError] = useState("");
+  const completeDialog = useRef<HTMLDialogElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -68,10 +71,12 @@ export default function CurrentOrdersPage() {
     return () => window.clearInterval(timer);
   }, [load]);
 
-  async function complete(order: Order) {
-    if (busyId) return;
+  async function complete(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const order = completeOrder;
+    if (!order || busyId) return;
     setBusyId(order.id);
-    setError("");
+    setCompleteError("");
     try {
       const response = await fetch(`/api/orders/${order.id}/complete`, {
         method: "POST",
@@ -80,9 +85,10 @@ export default function CurrentOrdersPage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "주문 상태를 변경하지 못했습니다.");
+      completeDialog.current?.close();
       await load();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "주문 상태를 변경하지 못했습니다.");
+      setCompleteError(reason instanceof Error ? reason.message : "주문 상태를 변경하지 못했습니다.");
     } finally {
       setBusyId("");
     }
@@ -154,7 +160,11 @@ export default function CurrentOrdersPage() {
         orders={orders}
         role={role}
         busyId={busyId}
-        onComplete={(order) => void complete(order)}
+        onComplete={(order) => {
+          setCompleteOrder(order);
+          setCompleteError("");
+          completeDialog.current?.showModal();
+        }}
         onCancel={(order) => { setCancelOrder(order); setReason(""); }}
         onEdit={(order) => {
           setEditOrder(order);
@@ -163,6 +173,30 @@ export default function CurrentOrdersPage() {
           setEditError("");
         }}
       />
+
+      <dialog
+        ref={completeDialog}
+        aria-labelledby="complete-title"
+        aria-describedby="complete-description"
+        onClose={() => setCompleteOrder(null)}
+        onCancel={(event) => { if (busyId) event.preventDefault(); }}
+        className="pos-panel fixed inset-0 m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-sm overflow-y-auto rounded-3xl border border-[var(--line)] bg-white p-6 text-[var(--ink)] backdrop:bg-[#102a24]/55 backdrop:backdrop-blur-[2px]"
+      >
+        <span aria-hidden="true" className="mb-4 grid size-11 place-items-center rounded-full bg-[var(--green-soft)] text-2xl font-bold text-[var(--green-dark)]">✓</span>
+        <h2 id="complete-title" className="text-xl font-bold tracking-tight">제조를 완료할까요?</h2>
+        <p id="complete-description" className="mt-2 text-sm text-[var(--muted)]">완료한 주문은 주문 History로 이동합니다.</p>
+        {completeOrder && (
+          <div className="my-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-4 py-3">
+            <strong className="min-w-0 break-words">{completeOrder.customerName}</strong>
+            {completeOrder.pagerNumber && <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--green-dark)]">진동벨 {completeOrder.pagerNumber}</span>}
+          </div>
+        )}
+        {completeError && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{completeError}</p>}
+        <form onSubmit={complete} className="flex gap-3">
+          <button type="button" disabled={Boolean(busyId)} onClick={() => completeDialog.current?.close()} className="touch-target flex-1 rounded-xl border border-[var(--line)] font-medium hover:bg-slate-50">돌아가기</button>
+          <button type="submit" disabled={Boolean(busyId)} className="touch-target flex-1 rounded-xl bg-[var(--green)] font-semibold text-white hover:bg-[var(--green-dark)] disabled:opacity-60">{busyId ? "처리 중..." : "제조 완료"}</button>
+        </form>
+      </dialog>
 
       {editOrder && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-[#102a24]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-4">

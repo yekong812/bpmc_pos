@@ -110,7 +110,16 @@ test("manual order payment, role restrictions, production and history work end t
   expect(currentOrder.items[0].quantity).toBe(1);
   expect(currentOrder.note).toBe("얼음 적게");
   await expect(page.getByRole("heading", { name: "제조 대기" })).toHaveCount(0);
-  await page.getByRole("button", { name: "제조 완료" }).click();
+  const completeButton = page.getByRole("button", { name: "제조 완료" });
+  await completeButton.click();
+  const completion = page.getByRole("dialog", { name: "제조를 완료할까요?" });
+  await expect(completion).toContainText("=formula-test");
+  await expect(completion).toContainText("진동벨 A-007");
+  await completion.getByRole("button", { name: "돌아가기" }).click();
+  await expect(page.getByText("=formula-test", { exact: true })).toBeVisible();
+  await completeButton.click();
+  await completion.getByRole("button", { name: "제조 완료" }).click();
+  await expect(completion).toBeHidden();
   await expect(page.getByText("=formula-test", { exact: true })).toHaveCount(0);
 
   await page.getByRole("link", { name: "주문 History" }).click();

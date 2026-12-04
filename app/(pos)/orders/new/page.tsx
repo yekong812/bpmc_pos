@@ -296,7 +296,7 @@ export default function NewOrderPage() {
             <input required disabled={placing} maxLength={80} value={customerName} onChange={(event) => setCustomerName(event.target.value)} className="touch-target mt-2 w-full rounded-xl border border-[var(--line)] px-3" />
           </label>
           <label className="mb-3 block text-sm font-medium">진동벨 번호 *
-            <input required disabled={placing} inputMode="numeric" pattern="[0-9]{1,20}" maxLength={20} value={pagerNumber} onChange={(event) => setPagerNumber(event.target.value)} className="touch-target mt-2 w-full rounded-xl border border-[var(--line)] px-3" />
+            <input required disabled={placing} type="text" maxLength={20} value={pagerNumber} onChange={(event) => setPagerNumber(event.target.value)} className="touch-target mt-2 w-full rounded-xl border border-[var(--line)] px-3" />
           </label>
           <label className="mb-4 block text-sm font-medium">요청사항
             <textarea disabled={placing} maxLength={500} rows={2} value={note} onChange={(event) => setNote(event.target.value)} className="mt-2 w-full rounded-xl border border-[var(--line)] p-3" />

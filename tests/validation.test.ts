@@ -85,7 +85,7 @@ test("order totals stay within the Prisma Int range", async () => {
   assert.throws(() => calculateOrderAmounts([1.5]), /올바르지 않습니다/);
 });
 
-test("pager number is required, preserves leading zeroes, and rejects non-digits", () => {
+test("pager number requires text and preserves leading zeroes", () => {
   const input = {
     items: [{ menuId: "menu", quantity: 1 }],
     customerName: "테스트",
@@ -94,5 +94,7 @@ test("pager number is required, preserves leading zeroes, and rejects non-digits
   assert.equal(orderInput.safeParse(input).success, false);
   assert.equal(orderInput.safeParse({ ...input, pagerNumber: "" }).success, false);
   assert.equal(orderInput.parse({ ...input, pagerNumber: "007" }).pagerNumber, "007");
-  assert.equal(orderInput.safeParse({ ...input, pagerNumber: "7A" }).success, false);
+  assert.equal(orderInput.parse({ ...input, pagerNumber: " A-07 " }).pagerNumber, "A-07");
+  assert.equal(orderInput.safeParse({ ...input, pagerNumber: "   " }).success, false);
+  assert.equal(orderInput.safeParse({ ...input, pagerNumber: "A".repeat(21) }).success, false);
 });

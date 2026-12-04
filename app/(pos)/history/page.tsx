@@ -184,12 +184,12 @@ export default function HistoryPage() {
               <span className="flex flex-wrap items-start justify-between gap-3">
                 <span>
                   <span className="flex flex-wrap items-center gap-2">
-                    <strong>{order.orderNo}</strong>
+                    <strong className="min-w-0 break-words text-base">{order.customerName}</strong>
                     <StatusBadge status={order.status} />
                     <PaymentBadge status={order.paymentStatus} />
                     {order.pagerNumber && <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--green-dark)]">진동벨 {order.pagerNumber}</span>}
                   </span>
-                  <span className="mt-2 block text-sm">{order.customerName} <span className="text-[var(--muted)]">· {dateTime.format(new Date(order.createdAt))}</span></span>
+                  <span className="mt-2 block text-xs text-[var(--muted)]">({order.orderNo}) · {dateTime.format(new Date(order.createdAt))}</span>
                   <span className="mt-1 block break-words text-sm text-[var(--muted)]">{order.items.map((item) => `${item.menuNameSnapshot} x ${item.quantity}`).join(", ")}</span>
                 </span>
                 <span className="whitespace-nowrap text-right">
@@ -213,13 +213,13 @@ export default function HistoryPage() {
             <div className="mb-5 flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-medium text-[var(--green)]">ORDER DETAIL</p>
-                <h2 id="history-detail-title" className="mt-1 text-xl font-bold">{selected.orderNo}</h2>
+                <h2 id="history-detail-title" className="mt-1 break-words text-xl font-bold">{selected.customerName}</h2>
+                <p className="mt-1 text-xs text-[var(--muted)]">({selected.orderNo})</p>
               </div>
               <button onClick={() => setSelected(null)} aria-label="닫기" className="touch-target w-11 rounded-xl text-xl text-slate-500 hover:bg-slate-100">×</button>
             </div>
             <div className="mb-4 flex flex-wrap gap-2"><StatusBadge status={selected.status} /><PaymentBadge status={selected.paymentStatus} /></div>
             <dl className="space-y-3 rounded-xl bg-slate-50 p-4 text-sm">
-              <Detail label="주문자" value={selected.customerName} />
               {selected.pagerNumber && <Detail label="진동벨 번호" value={selected.pagerNumber} />}
               <Detail label="접수 시각" value={dateTime.format(new Date(selected.createdAt))} />
               {selected.completedAt && <Detail label="제조 완료" value={dateTime.format(new Date(selected.completedAt))} />}

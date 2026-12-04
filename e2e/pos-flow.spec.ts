@@ -82,7 +82,7 @@ test("manual order payment, role restrictions, production and history work end t
   await logout(page);
   await login(page, "e2e-production", "E2E-Production-Password-42!");
   await page.getByRole("link", { name: "현재 주문" }).click();
-  await expect(page.getByText(orderNumber!, { exact: true })).toBeVisible();
+  await expect(page.getByText("=formula-test", { exact: true })).toBeVisible();
   const currentResponse = await page.request.get(`${origin}/api/orders?status=CURRENT`);
   const currentResult = await currentResponse.json();
   const currentOrder = currentResult.orders.find((item: { orderNo: string }) => item.orderNo === orderNumber);
@@ -90,10 +90,10 @@ test("manual order payment, role restrictions, production and history work end t
   await expect(page.getByText("진동벨 007", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "제조 시작" }).click();
   await page.getByRole("button", { name: "제조 완료" }).click();
-  await expect(page.getByText(orderNumber!, { exact: true })).toHaveCount(0);
+  await expect(page.getByText("=formula-test", { exact: true })).toHaveCount(0);
 
   await page.getByRole("link", { name: "주문 History" }).click();
-  await expect(page.getByText(orderNumber!, { exact: true })).toBeVisible();
+  await expect(page.getByText("=formula-test", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: /상세 보기/ }).first().click();
   await expect(page.getByRole("dialog")).toContainText("수동 결제 확인");
   const historyResponse = await page.request.get(`${origin}/api/history?q=formula-test`);
@@ -226,12 +226,12 @@ test("second browser observes new orders and resumes polling after reconnecting"
     });
     expect(orderResponse.status()).toBe(201);
     const { order } = await orderResponse.json();
-    await expect(observer.getByText(order.orderNo, { exact: true })).toBeVisible({ timeout: 5000 });
+    await expect(observer.getByRole("heading", { name: order.customerName, exact: true })).toBeVisible({ timeout: 5000 });
 
     const connectionAlert = observer.getByRole("main").getByRole("alert");
     await second.setOffline(true);
     await expect(connectionAlert.getByRole("button", { name: "다시 시도" })).toBeVisible({ timeout: 5000 });
-    await expect(observer.getByText(order.orderNo, { exact: true })).toBeVisible();
+    await expect(observer.getByRole("heading", { name: order.customerName, exact: true })).toBeVisible();
     await second.setOffline(false);
     await expect(connectionAlert).toHaveCount(0, { timeout: 5000 });
   } finally {

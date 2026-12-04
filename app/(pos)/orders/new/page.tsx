@@ -165,8 +165,8 @@ export default function NewOrderPage() {
       }
       const order: Order = result.order;
       setMessage(order.paymentStatus === "FREE"
-        ? `${order.orderNo} 무료 주문이 제조 대기로 등록되었습니다.`
-        : `${order.orderNo} 주문이 결제 대기 목록에 등록되었습니다.`);
+        ? `${order.customerName} 님(${order.orderNo})의 무료 주문이 제조 대기로 등록되었습니다.`
+        : `${order.customerName} 님(${order.orderNo})의 주문이 결제 대기 목록에 등록되었습니다.`);
       setReceipt(order);
       setCart([]);
       setCustomerName("");
@@ -202,7 +202,7 @@ export default function NewOrderPage() {
       setSelected(null);
       setPayerName("");
       setPaymentNote("");
-      setMessage(`${selected.orderNo} 주문을 수동 확인 완료하고 제조 대기로 전환했습니다.`);
+      setMessage(`${selected.customerName} 님(${selected.orderNo})의 주문을 수동 확인 완료하고 제조 대기로 전환했습니다.`);
       await loadPending();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "결제 확인을 저장하지 못했습니다.");
@@ -212,7 +212,7 @@ export default function NewOrderPage() {
   }
 
   async function cancelOrder(order: Order) {
-    if (!window.confirm(`${order.orderNo} 주문을 취소할까요?`)) return;
+    if (!window.confirm(`${order.customerName} 님(${order.orderNo})의 주문을 취소할까요?`)) return;
     setActionError("");
     try {
       const response = await fetch(`/api/orders/${order.id}/cancel`, {
@@ -316,7 +316,8 @@ export default function NewOrderPage() {
 
       {receipt && (
         <section aria-label="최근 접수 주문" className="rounded-xl border border-[var(--line)] bg-white p-4">
-          <h2 className="font-semibold">{receipt.orderNo} · {receipt.customerName}</h2>
+          <h2 className="break-words text-lg font-bold">{receipt.customerName}</h2>
+          <p className="mt-1 text-xs text-[var(--muted)]">({receipt.orderNo})</p>
           {receipt.pagerNumber && <p className="mt-2 text-sm font-semibold">진동벨 {receipt.pagerNumber}</p>}
           <ul className="mt-2 break-words text-sm">
             {receipt.items.map((item, index) => (
@@ -342,7 +343,7 @@ export default function NewOrderPage() {
                 <div className="min-w-0 flex-1">
                   <h3 className="break-words text-xl font-bold leading-tight text-[var(--ink)]">{order.customerName}</h3>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <span className="text-sm font-medium text-[var(--muted)]">{order.orderNo}</span>
+                    <span className="text-xs text-[var(--muted)]">({order.orderNo})</span>
                     {order.pagerNumber && <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--green-dark)]">진동벨 {order.pagerNumber}</span>}
                     <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">입금 확인 대기</span>
                     <span className="text-xs text-[var(--muted)]">{time.format(new Date(order.createdAt))}</span>
@@ -366,8 +367,8 @@ export default function NewOrderPage() {
             <h2 id="confirm-title" className="text-xl font-bold">수동 결제 확인</h2>
             <p className="mt-2 text-sm leading-6 text-[var(--muted)]">은행 앱에서 입금 내역을 직접 확인한 뒤 완료해 주세요. 이 기록은 담당자의 수동 확인이며 은행 거래 원장이 아닙니다.</p>
             <div className="my-5 rounded-xl bg-slate-50 p-4">
-              <div className="flex justify-between gap-3 text-sm"><span className="text-[var(--muted)]">주문번호</span><strong>{selected.orderNo}</strong></div>
-              <div className="mt-3 flex justify-between gap-3 text-sm"><span className="text-[var(--muted)]">주문자</span><strong>{selected.customerName}</strong></div>
+              <p className="break-words text-lg font-bold">{selected.customerName}</p>
+              <p className="mt-1 text-xs text-[var(--muted)]">({selected.orderNo})</p>
               {selected.pagerNumber && <div className="mt-3 flex justify-between gap-3 text-sm"><span className="text-[var(--muted)]">진동벨 번호</span><strong>{selected.pagerNumber}</strong></div>}
               <div className="mt-3 flex justify-between gap-3 text-sm"><span className="text-[var(--muted)]">결제금액</span><strong className="text-base">{won.format(selected.totalAmount)}원</strong></div>
             </div>

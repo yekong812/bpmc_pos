@@ -1,5 +1,8 @@
 "use client";
 
+import type { MenuTemperature } from "@prisma/client";
+import { menuNameWithTemperature } from "@/lib/menu-temperature";
+
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
 type Order = {
@@ -12,7 +15,7 @@ type Order = {
   paymentStatus: "MANUALLY_CONFIRMED" | "FREE";
   version: number;
   createdAt: string;
-  items: { menuNameSnapshot: string; unitPrice: number; quantity: number; subtotal: number }[];
+  items: { temperature: MenuTemperature | null; menuNameSnapshot: string; unitPrice: number; quantity: number; subtotal: number }[];
 };
 
 const won = new Intl.NumberFormat("ko-KR");
@@ -275,7 +278,7 @@ function ActiveOrders({ orders, role, busyId, onComplete, onCancel, onEdit }: {
                 </span>
               </div>
               <ul className="my-4 space-y-1 rounded-xl bg-slate-50 p-3 text-sm">
-                {order.items.map((item, index) => <li key={`${item.menuNameSnapshot}-${index}`} className="flex justify-between gap-3"><span className="min-w-0 break-words">{item.menuNameSnapshot}</span><strong className="shrink-0">× {item.quantity}</strong></li>)}
+                {order.items.map((item, index) => <li key={`${item.menuNameSnapshot}-${index}`} className="flex justify-between gap-3"><span className="min-w-0 break-words">{menuNameWithTemperature(item.menuNameSnapshot, item.temperature)}</span><strong className="shrink-0">× {item.quantity}</strong></li>)}
               </ul>
               {order.note && <p className="mb-3 break-words rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">요청: {order.note}</p>}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-3">

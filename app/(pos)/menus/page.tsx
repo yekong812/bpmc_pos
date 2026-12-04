@@ -10,6 +10,7 @@ type Menu = {
   price: number;
   imagePath: string | null;
   active: boolean;
+  temperatureEnabled: boolean;
   sortOrder: number;
 };
 
@@ -65,6 +66,7 @@ export default function MenusPage() {
         price: Number(form.get("price")),
         sortOrder: Number(form.get("sortOrder")),
         active: form.get("active") === "on",
+        temperatureEnabled: form.get("temperatureEnabled") === "on",
         imagePath,
       };
       const updating = Boolean(currentMenu.id);
@@ -105,7 +107,7 @@ export default function MenusPage() {
     <section>
       <header className="pos-page-header">
         <h1 className="text-xl font-bold tracking-tight">메뉴 관리</h1>
-        <button onClick={() => setEditing({ id: "", name: "", description: null, price: 0, imagePath: null, active: true, sortOrder: 0 })} className="touch-target rounded-xl bg-[var(--green)] px-5 font-semibold text-white hover:bg-[var(--green-dark)]">＋ 메뉴 추가</button>
+        <button onClick={() => setEditing({ id: "", name: "", description: null, price: 0, imagePath: null, active: true, temperatureEnabled: false, sortOrder: 0 })} className="touch-target rounded-xl bg-[var(--green)] px-5 font-semibold text-white hover:bg-[var(--green-dark)]">＋ 메뉴 추가</button>
       </header>
 
       {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-4 text-sm text-red-700">{error}</p>}
@@ -129,6 +131,7 @@ export default function MenusPage() {
                     <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${menu.active ? "bg-[var(--green-soft)] text-[var(--green-dark)]" : "bg-slate-100 text-slate-500"}`}>{menu.active ? "판매 중" : "중지"}</span>
                   </div>
                   <p className="mt-1 line-clamp-2 min-h-5 text-sm text-[var(--muted)]">{menu.description}</p>
+                  {menu.temperatureEnabled && <p className="mt-1 text-xs font-medium text-[var(--green-dark)]">Hot / Ice 선택</p>}
                   <p className="pos-price mt-2 text-lg font-bold text-[var(--green-dark)]">{won.format(menu.price)}원</p>
                 </div>
               </div>
@@ -170,6 +173,10 @@ export default function MenusPage() {
               <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
                 <input name="active" type="checkbox" defaultChecked={editing.active} className="h-5 w-5 accent-[var(--green)]" />
                 판매 중
+              </label>
+              <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
+                <input name="temperatureEnabled" type="checkbox" defaultChecked={editing.temperatureEnabled} className="h-5 w-5 accent-[var(--green)]" />
+                주문 시 Hot / Ice 선택 받기
               </label>
               <button disabled={saving} className="touch-target w-full rounded-xl bg-[var(--green)] px-4 font-semibold text-white disabled:opacity-60">{saving ? "저장 중..." : "저장"}</button>
             </form>

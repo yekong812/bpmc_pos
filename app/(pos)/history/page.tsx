@@ -1,5 +1,8 @@
 "use client";
 
+import type { MenuTemperature } from "@prisma/client";
+import { menuNameWithTemperature } from "@/lib/menu-temperature";
+
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 type HistoryOrder = {
@@ -15,7 +18,7 @@ type HistoryOrder = {
   completedAt: string | null;
   cancelledAt: string | null;
   closedAt: string | null;
-  items: { menuNameSnapshot: string; unitPrice: number; quantity: number; subtotal: number }[];
+  items: { temperature: MenuTemperature | null; menuNameSnapshot: string; unitPrice: number; quantity: number; subtotal: number }[];
   paymentConfirmation: {
     confirmedAmount: number;
     confirmedAt: string;
@@ -187,7 +190,7 @@ export default function HistoryPage() {
                     {order.pagerNumber && <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--green-dark)]">진동벨 {order.pagerNumber}</span>}
                   </span>
                   <span className="mt-2 block text-xs text-[var(--muted)]">({order.orderNo}){order.closedAt && ` · ${order.status === "CANCELLED" ? "취소" : "완료"} ${dateTime.format(new Date(order.closedAt))}`}</span>
-                  <span className="mt-1 block break-words text-sm text-[var(--muted)]">{order.items.map((item) => `${item.menuNameSnapshot} x ${item.quantity}`).join(", ")}</span>
+                  <span className="mt-1 block break-words text-sm text-[var(--muted)]">{order.items.map((item) => `${menuNameWithTemperature(item.menuNameSnapshot, item.temperature)} x ${item.quantity}`).join(", ")}</span>
                 </span>
                 <span className="whitespace-nowrap text-right">
                   <strong className="block">{won.format(order.totalAmount)}원</strong>
@@ -224,7 +227,7 @@ export default function HistoryPage() {
             </dl>
             <h3 className="mb-2 mt-5 font-semibold">주문 품목</h3>
             <ul className="divide-y divide-[var(--line)] rounded-xl border border-[var(--line)] px-4">
-              {selected.items.map((item, index) => <li key={`${item.menuNameSnapshot}-${index}`} className="flex justify-between gap-3 py-3 text-sm"><span>{item.menuNameSnapshot} × {item.quantity}</span><strong>{won.format(item.subtotal)}원</strong></li>)}
+              {selected.items.map((item, index) => <li key={`${item.menuNameSnapshot}-${index}`} className="flex justify-between gap-3 py-3 text-sm"><span>{menuNameWithTemperature(item.menuNameSnapshot, item.temperature)} × {item.quantity}</span><strong>{won.format(item.subtotal)}원</strong></li>)}
               <li className="flex justify-between gap-3 py-3 font-bold"><span>합계</span><span>{won.format(selected.totalAmount)}원</span></li>
             </ul>
             {selected.note && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm">요청사항: {selected.note}</p>}

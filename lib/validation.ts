@@ -10,6 +10,7 @@ export const menuInput = z.object({
     .optional()
     .nullable(),
   active: z.boolean().optional(),
+  temperatureEnabled: z.boolean().optional(),
   sortOrder: z.number().int().min(0).max(100_000).optional(),
 });
 
@@ -21,6 +22,7 @@ export const orderInput = z.object({
       z.object({
         menuId: z.string().min(1).max(128),
         quantity: z.number().int().min(1).max(999),
+        temperature: z.enum(["HOT", "ICE"]).optional(),
         expectedPrice: z.number().int().min(0).optional(),
       }),
     )

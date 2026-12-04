@@ -1,5 +1,7 @@
 "use client";
 
+import type { MenuTemperature } from "@prisma/client";
+import { menuNameWithTemperature, temperatureLabels } from "@/lib/menu-temperature";
 import { MenuImage } from "@/components/menu-image";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
@@ -10,9 +12,10 @@ type Menu = {
   price: number;
   imagePath: string | null;
   active: boolean;
+  temperatureEnabled: boolean;
   sortOrder: number;
 };
-type CartItem = { menu: Menu; quantity: number };
+type CartItem = { menu: Menu; quantity: number; temperature?: MenuTemperature };
 type Order = {
   id: string;
   orderNo: string;
@@ -24,7 +27,7 @@ type Order = {
   paymentStatus: string;
   version: number;
   createdAt: string;
-  items: { menuNameSnapshot: string; quantity: number }[];
+  items: { menuNameSnapshot: string; quantity: number; temperature: MenuTemperature | null }[];
 };
 
 const won = new Intl.NumberFormat("ko-KR");
@@ -39,6 +42,8 @@ const freshKey = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Arr
 export default function NewOrderPage() {
   const [menus, setMenus] = useState<Menu[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [temperatureMenu, setTemperatureMenu] = useState<Menu | null>(null);
+  const temperatureDialog = useRef<HTMLDialogElement>(null);
   const [customerName, setCustomerName] = useState("");
   const [pagerNumber, setPagerNumber] = useState("");
   const [note, setNote] = useState("");
@@ -110,20 +115,36 @@ export default function NewOrderPage() {
   ));
   const total = cart.reduce((sum, item) => sum + item.menu.price * item.quantity, 0);
 
-  function addMenu(menu: Menu) {
+  function addMenu(menu: Menu, temperature?: MenuTemperature) {
     setCart((items) => {
-      const found = items.find((item) => item.menu.id === menu.id);
-      if (found) {
-        if (found.quantity >= 999) return items;
-        return items.map((item) => item.menu.id === menu.id ? { ...item, quantity: item.quantity + 1 } : item);
+      const sameVariant = (item: CartItem) => item.menu.id === menu.id && item.temperature === temperature;
+      const quantity = items.reduce((sum, item) => item.menu.id === menu.id ? sum + item.quantity : sum, 0);
+      if (quantity >= 999) return items;
+      if (items.some(sameVariant)) {
+        return items.map((item) => sameVariant(item) ? { ...item, quantity: item.quantity + 1 } : item);
       }
-      return [...items, { menu, quantity: 1 }];
+      return [...items, { menu, temperature, quantity: 1 }];
     });
   }
 
-  function changeQuantity(menuId: string, delta: number) {
+  function selectMenu(menu: Menu) {
+    if (menu.temperatureEnabled) {
+      setTemperatureMenu(menu);
+      temperatureDialog.current?.showModal();
+    } else {
+      addMenu(menu);
+    }
+  }
+
+  function changeQuantity(menu: Menu, temperature: MenuTemperature | undefined, delta: number) {
+    if (delta > 0) {
+      addMenu(menu, temperature);
+      return;
+    }
     setCart((items) => items
-      .map((item) => item.menu.id === menuId ? { ...item, quantity: Math.min(999, item.quantity + delta) } : item)
+      .map((item) => item.menu.id === menu.id && item.temperature === temperature
+        ? { ...item, quantity: item.quantity + delta }
+        : item)
       .filter((item) => item.quantity > 0));
   }
 
@@ -140,10 +161,11 @@ export default function NewOrderPage() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          items: cart.map(({ menu, quantity }) => ({
+          items: cart.map(({ menu, quantity, temperature }) => ({
             menuId: menu.id,
             quantity,
             expectedPrice: menu.price,
+            temperature,
           })),
           customerName,
           pagerNumber,
@@ -161,6 +183,7 @@ export default function NewOrderPage() {
             : item));
           throw new Error("메뉴 가격이 변경되어 최신 가격으로 갱신했습니다. 금액을 확인한 뒤 다시 주문해 주세요.");
         }
+        if (result.temperatureChanged) await loadMenus();
         throw new Error(result.error ?? "주문을 등록하지 못했습니다.");
       }
       const order: Order = result.order;
@@ -254,13 +277,14 @@ export default function NewOrderPage() {
           ) : (
             <div className="pos-menu-grid grid grid-cols-2 gap-3">
               {filteredMenus.map((menu) => (
-                <button key={menu.id} disabled={placing} onClick={() => addMenu(menu)} className="menu-card touch-target overflow-hidden rounded-2xl border border-[var(--line)] bg-white text-left transition hover:border-[var(--green)] hover:shadow-sm">
+                <button key={menu.id} disabled={placing} onClick={() => selectMenu(menu)} className="menu-card touch-target overflow-hidden rounded-2xl border border-[var(--line)] bg-white text-left transition hover:border-[var(--green)] hover:shadow-sm">
                   <div className="relative aspect-[5/3] w-full bg-slate-100">
                     <MenuImage src={menu.imagePath} sizes="(max-width: 760px) 50vw, 25vw" />
                   </div>
                   <span className="flex min-h-20 items-center justify-between gap-2 p-3 sm:px-4">
                     <span className="min-w-0">
                       <span className="block break-words font-semibold">{menu.name}</span>
+                      {menu.temperatureEnabled && <span className="block text-xs text-[var(--muted)]">Hot / Ice</span>}
                       <span className="pos-price mt-1 block text-sm font-semibold text-[var(--green)]">{won.format(menu.price)}원</span>
                     </span>
                     <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--green-soft)] text-lg text-[var(--green-dark)]">＋</span>
@@ -278,16 +302,16 @@ export default function NewOrderPage() {
           </div>
           {cart.length === 0 ? <div className="mb-4 rounded-xl bg-slate-50 p-6 text-center text-sm text-[var(--muted)]">메뉴를 선택해 주세요.</div> : (
             <ul className="mb-4 divide-y divide-[var(--line)]">
-              {cart.map(({ menu, quantity }) => (
-                <li key={menu.id} className="flex items-center gap-2 py-3">
+              {cart.map(({ menu, quantity, temperature }) => (
+                <li key={`${menu.id}:${temperature ?? ""}`} className="flex items-center gap-2 py-3">
                   <div className="min-w-0 flex-1">
-                    <p className="break-words text-sm font-medium">{menu.name}</p>
+                    <p className="break-words text-sm font-medium">{menuNameWithTemperature(menu.name, temperature)}</p>
                     <p className="mt-1 text-xs text-[var(--muted)]">{won.format(menu.price)}원</p>
                   </div>
-                  <button type="button" disabled={placing} onClick={() => changeQuantity(menu.id, -1)} aria-label={`${menu.name} 수량 줄이기`} className="touch-target w-11 rounded-lg border border-[var(--line)] text-lg">−</button>
+                  <button type="button" disabled={placing} onClick={() => changeQuantity(menu, temperature, -1)} aria-label={`${menuNameWithTemperature(menu.name, temperature)} 수량 줄이기`} className="touch-target w-11 rounded-lg border border-[var(--line)] text-lg">−</button>
                   <span className="w-7 text-center text-sm font-semibold">{quantity}</span>
-                  <button type="button" disabled={placing || quantity >= 999} onClick={() => changeQuantity(menu.id, 1)} aria-label={`${menu.name} 수량 늘리기`} className="touch-target w-11 rounded-lg border border-[var(--line)] text-lg">＋</button>
-                  <button type="button" disabled={placing} onClick={() => changeQuantity(menu.id, -quantity)} aria-label={`${menu.name} 제거`} className="touch-target min-w-11 rounded-lg border border-[var(--line)] text-sm">삭제</button>
+                  <button type="button" disabled={placing || quantity >= 999} onClick={() => changeQuantity(menu, temperature, 1)} aria-label={`${menuNameWithTemperature(menu.name, temperature)} 수량 늘리기`} className="touch-target w-11 rounded-lg border border-[var(--line)] text-lg">＋</button>
+                  <button type="button" disabled={placing} onClick={() => changeQuantity(menu, temperature, -quantity)} aria-label={`${menuNameWithTemperature(menu.name, temperature)} 제거`} className="touch-target min-w-11 rounded-lg border border-[var(--line)] text-sm">삭제</button>
                 </li>
               ))}
             </ul>
@@ -317,7 +341,7 @@ export default function NewOrderPage() {
           {receipt.pagerNumber && <p className="mt-2 text-sm font-semibold">진동벨 {receipt.pagerNumber}</p>}
           <ul className="mt-2 break-words text-sm">
             {receipt.items.map((item, index) => (
-              <li key={index}>{item.menuNameSnapshot} × {item.quantity}</li>
+              <li key={index}>{menuNameWithTemperature(item.menuNameSnapshot, item.temperature)} × {item.quantity}</li>
             ))}
           </ul>
           <p className="mt-2 font-semibold">{won.format(receipt.totalAmount)}원</p>
@@ -344,7 +368,7 @@ export default function NewOrderPage() {
                     <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">입금 확인 대기</span>
                     <span className="text-xs text-[var(--muted)]">{time.format(new Date(order.createdAt))}</span>
                   </div>
-                  <p className="mt-1 break-words text-sm text-[var(--muted)]">{order.items.map((item) => item.menuNameSnapshot).join(", ")}</p>
+                  <p className="mt-1 break-words text-sm text-[var(--muted)]">{order.items.map((item) => menuNameWithTemperature(item.menuNameSnapshot, item.temperature)).join(", ")}</p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 sm:justify-end">
                   <strong className="pos-price mr-auto whitespace-nowrap text-lg sm:mr-2">{won.format(order.totalAmount)}원</strong>
@@ -356,6 +380,20 @@ export default function NewOrderPage() {
           </div>
         )}
       </section>
+
+      <dialog ref={temperatureDialog} aria-labelledby="temperature-title" onClose={() => setTemperatureMenu(null)} className="pos-panel fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-3xl border border-[var(--line)] bg-white p-6 text-[var(--ink)] backdrop:bg-[#102a24]/55 backdrop:backdrop-blur-[2px]">
+        <h2 id="temperature-title" className="text-xl font-bold">Hot / Ice 선택</h2>
+        <p className="mt-2 break-words text-sm text-[var(--muted)]">{temperatureMenu?.name}</p>
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          {(["HOT", "ICE"] as const).map((temperature) => (
+            <button key={temperature} type="button" onClick={() => {
+              if (temperatureMenu) addMenu(temperatureMenu, temperature);
+              temperatureDialog.current?.close();
+            }} className={`touch-target rounded-xl font-semibold ${temperature === "HOT" ? "bg-amber-100 text-amber-950" : "bg-sky-100 text-sky-950"}`}>{temperatureLabels[temperature]}</button>
+          ))}
+        </div>
+        <button type="button" onClick={() => temperatureDialog.current?.close()} className="touch-target mt-3 w-full rounded-xl border border-[var(--line)] text-sm font-medium">닫기</button>
+      </dialog>
 
       {selected && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-[#102a24]/55 backdrop-blur-[2px] p-0 sm:items-center sm:p-4">

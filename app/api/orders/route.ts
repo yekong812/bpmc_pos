@@ -67,10 +67,15 @@ export async function POST(request: Request) {
     const input = orderInput.parse(await readJson(request));
     idempotencyKey = input.idempotencyKey;
     const quantities = new Map<string, number>();
+    type Line = Pick<(typeof input.items)[number], "menuId" | "temperature" | "quantity">;
+    const lines = new Map<string, Line>();
     for (const item of input.items) {
       const quantity = (quantities.get(item.menuId) ?? 0) + item.quantity;
       if (quantity > 999) throw new HttpError(400, "메뉴별 수량은 999개까지 주문할 수 있습니다.");
       quantities.set(item.menuId, quantity);
+      const key = JSON.stringify([item.menuId, item.temperature]);
+      const existing = lines.get(key);
+      lines.set(key, { menuId: item.menuId, temperature: item.temperature, quantity: (existing?.quantity ?? 0) + item.quantity });
     }
     const expectedPrices = new Map(
       input.items
@@ -78,7 +83,9 @@ export async function POST(request: Request) {
         .map((item) => [item.menuId, item.expectedPrice]),
     );
     const normalized = {
-      items: [...quantities.entries()].sort(([a], [b]) => a.localeCompare(b)),
+      items: [...lines.values()]
+        .sort((a, b) => a.menuId.localeCompare(b.menuId) || (a.temperature ?? "").localeCompare(b.temperature ?? ""))
+        .map(({ menuId, quantity, temperature }) => temperature ? [menuId, quantity, temperature] : [menuId, quantity]),
       customerName: input.customerName,
       note: input.note?.trim() || null,
       pagerNumber: input.pagerNumber,
@@ -113,13 +120,19 @@ export async function POST(request: Request) {
         });
       }
       const menuById = new Map(menus.map((menu) => [menu.id, menu]));
-      const items = [...quantities.entries()].map(([menuId, quantity]) => {
+      const items = [...lines.values()].map(({ menuId, temperature, quantity }) => {
         const menu = menuById.get(menuId);
         if (!menu) throw new HttpError(409, "메뉴 정보를 확인할 수 없습니다.");
+        if (menu.temperatureEnabled !== Boolean(temperature)) {
+          throw new HttpError(409, "메뉴의 Hot/Ice 설정을 확인한 뒤 장바구니에서 해당 메뉴를 다시 선택해 주세요.", {
+            temperatureChanged: true,
+          });
+        }
         const subtotal = menu.price * quantity;
         return {
           menuId,
           menuNameSnapshot: menu.name,
+          temperature,
           unitPrice: menu.price,
           quantity,
           subtotal,

@@ -1,3 +1,4 @@
+import { menuNameWithTemperature } from "@/lib/menu-temperature";
 import { OrderStatus, PaymentStatus, Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
@@ -57,7 +58,7 @@ export async function GET(request: Request) {
           order.customerName,
           order.status,
           order.paymentStatus,
-          order.items.map((item) => `${item.menuNameSnapshot} x ${item.quantity}`).join(" / "),
+          order.items.map((item) => `${menuNameWithTemperature(item.menuNameSnapshot, item.temperature)} x ${item.quantity}`).join(" / "),
           order.totalAmount,
           order.createdAt.toISOString(),
           order.completedAt?.toISOString() ?? "",

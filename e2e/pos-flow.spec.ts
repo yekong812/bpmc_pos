@@ -318,3 +318,55 @@ test("history and CSV sort across completed and cancelled orders by processing t
   expect(firstRow).toContain(first.orderNo);
   expect(secondRow).toContain(second.orderNo);
 });
+
+test("temperature-enabled menus require a selection and preserve Hot and Ice as separate items", async ({ page }) => {
+  await login(page, "e2e-admin", "E2E-Admin-Password-42!");
+  await page.getByRole("link", { name: "메뉴 관리" }).click();
+  await page.getByRole("button", { name: "메뉴 추가" }).click();
+  await page.getByLabel(/메뉴명/).fill("온도 선택 라테");
+  await page.getByLabel("주문 시 Hot / Ice 선택 받기").check();
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByRole("heading", { name: "온도 선택 라테" })).toBeVisible();
+
+  const headers = { Origin: origin };
+  const { menus } = await (await page.request.get("/api/menus")).json();
+  const menu = menus.find((entry: { name: string }) => entry.name === "온도 선택 라테");
+  const missing = await page.request.post("/api/orders", {
+    headers,
+    data: { customerName: "온도 누락", pagerNumber: "H1", idempotencyKey: "missing-temperature-e2e", items: [{ menuId: menu.id, quantity: 1 }] },
+  });
+  expect(missing.status()).toBe(409);
+
+  await page.getByRole("link", { name: "주문 접수" }).click();
+  const menuButton = page.getByRole("button", { name: "온도 선택 라테 Hot / Ice 0원", exact: true });
+  const selection = page.getByRole("dialog", { name: "Hot / Ice 선택" });
+  await menuButton.click();
+  await selection.getByRole("button", { name: "Hot", exact: true }).click();
+  await menuButton.click();
+  await selection.getByRole("button", { name: "Ice", exact: true }).click();
+  await page.getByRole("button", { name: "온도 선택 라테 (Hot) 수량 늘리기" }).click();
+  await page.getByLabel(/주문자명/).fill("온도 옵션 주문");
+  await page.getByLabel(/진동벨 번호/).fill("H1");
+  await page.getByRole("button", { name: "주문 등록" }).click();
+  await expect(page.getByRole("status")).toContainText("온도 옵션 주문");
+  await page.getByRole("link", { name: "현재 주문" }).click();
+  const card = page.locator("article").filter({ hasText: "온도 옵션 주문" });
+  await expect(card).toContainText("온도 선택 라테 (Hot)");
+  await expect(card).toContainText("온도 선택 라테 (Ice)");
+  const { orders } = await (await page.request.get("/api/orders?status=CURRENT")).json();
+  const order = orders.find((entry: { customerName: string }) => entry.customerName === "온도 옵션 주문");
+  expect(order.items).toEqual(expect.arrayContaining([
+    expect.objectContaining({ temperature: "HOT", quantity: 2 }),
+    expect.objectContaining({ temperature: "ICE", quantity: 1 }),
+  ]));
+  expect(order.items).toHaveLength(2);
+  const completed = await page.request.post(`/api/orders/${order.id}/complete`, {
+    headers, data: { version: order.version },
+  });
+  expect(completed.status()).toBe(200);
+  const csv = await page.request.get(`/api/history?${new URLSearchParams({ q: "온도 옵션 주문", format: "csv" })}`);
+  expect(csv.status()).toBe(200);
+  const exported = await csv.text();
+  expect(exported).toContain("온도 선택 라테 (Hot) x 2");
+  expect(exported).toContain("온도 선택 라테 (Ice) x 1");
+});

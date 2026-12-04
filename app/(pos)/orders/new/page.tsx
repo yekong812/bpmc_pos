@@ -233,11 +233,7 @@ export default function NewOrderPage() {
   return (
     <section className="space-y-8">
       <header className="pos-page-header">
-        <div>
-
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">주문 접수</h1>
-          <p className="mt-2 text-sm text-[var(--muted)]">메뉴를 담고 주문 정보를 입력해 주세요.</p>
-        </div>
+        <h1 className="text-xl font-bold tracking-tight">주문 접수</h1>
         <div className={`rounded-full px-3 py-2 text-xs ${networkError ? "bg-amber-50 text-amber-800" : "bg-white text-[var(--muted)]"}`}>
           {networkError ? "연결 확인 필요" : "● 연결됨"}
           {lastUpdated && <span className="ml-2">마지막 갱신 {time.format(lastUpdated)}</span>}

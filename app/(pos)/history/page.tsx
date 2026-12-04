@@ -128,12 +128,8 @@ export default function HistoryPage() {
 
   return (
     <section>
-      <header className="pos-page-header mb-6">
-        <div>
-
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">주문 History</h1>
-          <p className="mt-2 text-sm text-[var(--muted)]">완료·취소 주문을 조회하고 결제 확인 내역을 확인합니다.</p>
-        </div>
+      <header className="pos-page-header">
+        <h1 className="text-xl font-bold tracking-tight">주문 History</h1>
         <button disabled={exporting} onClick={() => void exportCsv()} className="touch-target rounded-xl border border-[var(--line)] bg-white px-4 text-sm font-semibold text-slate-700 disabled:opacity-60">{exporting ? "내보내는 중..." : "↓ CSV 다운로드"}</button>
       </header>
 

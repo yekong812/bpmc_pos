@@ -149,12 +149,16 @@ button {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: clamp(1.15rem, 2.6vw, 2rem);
-  border: 1px solid var(--line);
-  border-radius: 1.5rem;
-  background: linear-gradient(115deg, #fff 42%, #e5f0e5);
-  box-shadow: var(--shadow-panel);
+  gap: .25rem 1rem;
+  min-height: 3.5rem;
+  margin-block-end: 1rem;
+  padding-block: .25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.pos-page-header > h1 {
+  margin-inline-start: .5rem;
+  font-size: 1.5rem;
 }
 
 .pos-panel,
@@ -165,12 +169,6 @@ button {
 .pos-content [role="dialog"] {
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
-}
-
-.pos-page-header h1 {
-  font-size: clamp(1.75rem, 2.8vw, 2.5rem);
-  line-height: 1.2;
-  letter-spacing: -.045em;
 }
 
 :where(button, a, input, textarea, select):focus-visible {

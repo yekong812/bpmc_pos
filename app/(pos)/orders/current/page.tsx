@@ -112,12 +112,8 @@ export default function CurrentOrdersPage() {
 
   return (
     <section>
-      <header className="pos-page-header mb-7">
-        <div>
-
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">현재 주문</h1>
-          <p className="mt-2 text-sm text-[var(--muted)]">결제 확인이 완료된 주문만 제조 목록에 표시됩니다.</p>
-        </div>
+      <header className="pos-page-header">
+        <h1 className="text-xl font-bold tracking-tight">현재 주문</h1>
         <p className="text-xs text-[var(--muted)]">
           {lastUpdated ? `마지막 갱신 ${dateTime.format(lastUpdated)}` : "연결 중"}
         </p>

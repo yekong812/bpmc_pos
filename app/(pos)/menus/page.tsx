@@ -103,12 +103,8 @@ export default function MenusPage() {
 
   return (
     <section>
-      <header className="pos-page-header mb-7">
-        <div>
-
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">메뉴 관리</h1>
-          <p className="mt-2 text-sm text-[var(--muted)]">메뉴와 판매 가격을 관리합니다.</p>
-        </div>
+      <header className="pos-page-header">
+        <h1 className="text-xl font-bold tracking-tight">메뉴 관리</h1>
         <button onClick={() => setEditing({ id: "", name: "", description: null, price: 0, imagePath: null, active: true, sortOrder: 0 })} className="touch-target rounded-xl bg-[var(--green)] px-5 font-semibold text-white hover:bg-[var(--green-dark)]">＋ 메뉴 추가</button>
       </header>
 

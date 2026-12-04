@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { MenuImage } from "@/components/menu-image";
 
 type Menu = {
@@ -22,6 +22,10 @@ export default function MenusPage() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<Menu | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deletingMenu, setDeletingMenu] = useState<Menu | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const deleteDialog = useRef<HTMLDialogElement>(null);
 
   const load = useCallback(async () => {
     setError("");
@@ -103,6 +107,26 @@ export default function MenusPage() {
     }
   }
 
+  async function deleteMenu(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!deletingMenu || deleting) return;
+    setDeleting(true);
+    setDeleteError("");
+    try {
+      const response = await fetch(`/api/menus/${deletingMenu.id}`, { method: "DELETE" });
+      if (!response.ok) {
+        const body = await response.json();
+        throw new Error(body.error ?? "메뉴를 삭제하지 못했습니다.");
+      }
+      setMenus((current) => current.filter((menu) => menu.id !== deletingMenu.id));
+      deleteDialog.current?.close();
+    } catch (reason) {
+      setDeleteError(reason instanceof Error ? reason.message : "메뉴를 삭제하지 못했습니다.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <section>
       <header className="pos-page-header">
@@ -139,11 +163,35 @@ export default function MenusPage() {
                 <button onClick={() => setEditing(menu)} className="touch-target flex-1 text-sm font-medium text-slate-700 hover:bg-slate-50">수정</button>
                 <span className="my-3 border-l border-[var(--line)]" />
                 <button onClick={() => void toggleActive(menu)} className="touch-target flex-1 text-sm font-medium text-slate-700 hover:bg-slate-50">{menu.active ? "판매 중지" : "판매 재개"}</button>
+                <span className="my-3 border-l border-[var(--line)]" />
+                <button onClick={() => {
+                  setDeletingMenu(menu);
+                  setDeleteError("");
+                  deleteDialog.current?.showModal();
+                }} className="touch-target flex-1 text-sm font-medium text-red-700 hover:bg-red-50">삭제</button>
               </div>
             </article>
           ))}
         </div>
       )}
+
+      <dialog
+        ref={deleteDialog}
+        aria-labelledby="delete-menu-title"
+        aria-describedby="delete-menu-description"
+        onClose={() => setDeletingMenu(null)}
+        onCancel={(event) => { if (deleting) event.preventDefault(); }}
+        className="pos-panel fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-3xl border border-[var(--line)] bg-white p-6 text-[var(--ink)] backdrop:bg-[#102a24]/55 backdrop:backdrop-blur-[2px]"
+      >
+        <h2 id="delete-menu-title" className="text-xl font-bold">메뉴를 삭제할까요?</h2>
+        <p className="mt-3 break-words font-semibold">{deletingMenu?.name}</p>
+        <p id="delete-menu-description" className="mt-2 text-sm text-[var(--muted)]">메뉴 관리와 주문 접수 목록에서 사라집니다. 이미 접수된 주문에는 메뉴가 그대로 남습니다.</p>
+        {deleteError && <p role="alert" className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">{deleteError}</p>}
+        <form onSubmit={deleteMenu} className="mt-5 flex gap-3">
+          <button type="button" disabled={deleting} onClick={() => deleteDialog.current?.close()} className="touch-target flex-1 rounded-xl border border-[var(--line)] font-medium">돌아가기</button>
+          <button type="submit" disabled={deleting} className="touch-target flex-1 rounded-xl bg-red-700 font-semibold text-white hover:bg-red-800 disabled:opacity-60">{deleting ? "삭제 중..." : "메뉴 삭제"}</button>
+        </form>
+      </dialog>
 
       {editing && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-[#102a24]/55 backdrop-blur-[2px] p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) setEditing(null); }}>

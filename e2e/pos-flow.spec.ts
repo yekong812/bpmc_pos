@@ -370,3 +370,36 @@ test("temperature-enabled menus require a selection and preserve Hot and Ice as 
   expect(exported).toContain("온도 선택 라테 (Hot) x 2");
   expect(exported).toContain("온도 선택 라테 (Ice) x 1");
 });
+
+test("deleting a menu hides it from sale and preserves its existing order snapshot", async ({ page }) => {
+  await login(page, "e2e-admin", "E2E-Admin-Password-42!");
+  const headers = { Origin: origin };
+  const created = await page.request.post("/api/menus", { headers, data: { name: "삭제 검증 메뉴" } });
+  expect(created.status()).toBe(201);
+  const { menu } = await created.json();
+  const orderData = {
+    customerName: "삭제 전 주문",
+    pagerNumber: "D1",
+    idempotencyKey: "e2e-menu-before-deletion",
+    items: [{ menuId: menu.id, quantity: 1 }],
+  };
+  const ordered = await page.request.post("/api/orders", { headers, data: orderData });
+  expect(ordered.status()).toBe(201);
+  const { order } = await ordered.json();
+
+  await page.getByRole("link", { name: "메뉴 관리" }).click();
+  const card = page.locator("article").filter({ hasText: "삭제 검증 메뉴" });
+  await card.getByRole("button", { name: "삭제", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "메뉴를 삭제할까요?" });
+  await dialog.getByRole("button", { name: "메뉴 삭제" }).click();
+  await expect(card).toHaveCount(0);
+  await page.getByRole("link", { name: "주문 접수" }).click();
+  await expect(page.getByRole("button", { name: /삭제 검증 메뉴/ })).toHaveCount(0);
+  const unavailable = await page.request.post("/api/orders", {
+    headers, data: { ...orderData, idempotencyKey: "e2e-menu-after-deletion" },
+  });
+  expect(unavailable.status()).toBe(409);
+  const retained = await page.request.get(`/api/orders/${order.id}`);
+  expect(retained.status()).toBe(200);
+  expect((await retained.json()).order.items[0].menuNameSnapshot).toBe("삭제 검증 메뉴");
+});

@@ -183,7 +183,7 @@ export default function NewOrderPage() {
             : item));
           throw new Error("메뉴 가격이 변경되어 최신 가격으로 갱신했습니다. 금액을 확인한 뒤 다시 주문해 주세요.");
         }
-        if (result.temperatureChanged) await loadMenus();
+        if (result.temperatureChanged || result.menuUnavailable) await loadMenus();
         throw new Error(result.error ?? "주문을 등록하지 못했습니다.");
       }
       const order: Order = result.order;

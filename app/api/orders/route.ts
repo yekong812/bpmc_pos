@@ -105,10 +105,10 @@ export async function POST(request: Request) {
       }
 
       const menus = await tx.menu.findMany({
-        where: { id: { in: [...quantities.keys()] }, active: true },
+        where: { id: { in: [...quantities.keys()] }, active: true, deletedAt: null },
       });
       if (menus.length !== quantities.size) {
-        throw new HttpError(409, "판매 중지되었거나 찾을 수 없는 메뉴가 있습니다. 메뉴를 다시 확인해 주세요.");
+        throw new HttpError(409, "판매 중지되었거나 삭제된 메뉴가 있습니다. 장바구니에서 해당 메뉴를 빼고 다시 시도해 주세요.", { menuUnavailable: true });
       }
       const changed = menus.filter(
         (menu) => expectedPrices.has(menu.id) && expectedPrices.get(menu.id) !== menu.price,

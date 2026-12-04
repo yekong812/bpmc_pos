@@ -1,0 +1,240 @@
+import { expect, test } from "@playwright/test";
+
+const origin = "http://127.0.0.1:3100";
+
+async function login(page: import("@playwright/test").Page, username: string, password: string) {
+  await page.goto("/login");
+  await page.getByLabel("아이디").fill(username);
+  await page.getByLabel("비밀번호").fill(password);
+  await page.getByRole("button", { name: "로그인" }).click();
+  await expect(page).toHaveURL(/\/orders\/new$/);
+}
+
+async function logout(page: import("@playwright/test").Page) {
+  await page.getByRole("button", { name: "로그아웃", exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+}
+
+test("manual order payment, role restrictions, production and history work end to end", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Simple POS" })).toBeVisible();
+  await login(page, "e2e-admin", "E2E-Admin-Password-42!");
+
+  await page.getByRole("link", { name: "메뉴 관리" }).click();
+  await page.getByRole("button", { name: "메뉴 추가" }).click();
+  await page.getByLabel(/메뉴명/).fill("E2E 테스트 라떼");
+  await page.getByLabel(/가격/).fill("3500");
+  await page.getByRole("button", { name: "저장" }).click();
+  await expect(page.getByText("E2E 테스트 라떼", { exact: true })).toBeVisible();
+
+  await page.getByRole("link", { name: "주문 접수" }).click();
+  await expect(page.getByRole("button", { name: /E2E 테스트 라떼/ })).toBeVisible();
+  const menuResponse = await page.request.get(`${origin}/api/menus`);
+  const { menus } = await menuResponse.json();
+  const menu = menus.find((item: { name: string }) => item.name === "E2E 테스트 라떼");
+  expect(menu).toBeTruthy();
+
+  const priceUpdate = await page.request.patch(`${origin}/api/menus/${menu.id}`, {
+    headers: { Origin: origin },
+    data: { price: 4000 },
+  });
+  expect(priceUpdate.ok()).toBeTruthy();
+  await page.getByRole("button", { name: /E2E 테스트 라떼/ }).click();
+  await page.getByLabel(/주문자명/).fill("=formula-test");
+  await page.getByLabel(/진동벨 번호/).fill("007");
+  await page.getByRole("button", { name: "주문 등록" }).click();
+  await expect(page.getByText(/메뉴 가격이 변경되어 최신 가격으로 갱신했습니다/)).toBeVisible();
+  await expect(page.getByText("4,000원").first()).toBeVisible();
+  await page.getByRole("button", { name: "주문 등록" }).click();
+  await expect(page.getByRole("status")).toContainText(/POS\d{6}-[A-F0-9]{6}/);
+  const orderNumber = (await page.getByRole("status").innerText()).match(/POS\d{6}-[A-F0-9]{6}/)?.[0];
+  expect(orderNumber).toBeTruthy();
+
+  const pendingResponse = await page.request.get(`${origin}/api/orders?status=WAITING_PAYMENT`);
+  const pendingResult = await pendingResponse.json();
+  const order = pendingResult.orders.find((item: { orderNo: string }) => item.orderNo === orderNumber);
+  expect(order).toBeTruthy();
+  expect(order.totalAmount).toBe(4000);
+  expect(order.pagerNumber).toBe("007");
+  expect(order.items[0].menuNameSnapshot).toBe("E2E 테스트 라떼");
+
+  await logout(page);
+  await login(page, "e2e-production", "E2E-Production-Password-42!");
+  const forbiddenPayment = await page.request.post(`${origin}/api/orders/${order.id}/confirm-payment`, {
+    headers: { Origin: origin },
+    data: { version: order.version, payerName: "입금자", note: "민감 확인 메모" },
+  });
+  expect(forbiddenPayment.status()).toBe(403);
+  await expect(page.getByRole("link", { name: "주문 접수" })).toHaveCount(0);
+
+  await logout(page);
+  await login(page, "e2e-orders", "E2E-Order-Password-42!");
+  await page.getByRole("button", { name: "입금 확인" }).click();
+  const confirmation = page.getByRole("dialog");
+  await expect(confirmation).toContainText(orderNumber!);
+  await expect(confirmation).toContainText("4,000원");
+  await confirmation.getByLabel(/실제 입금자명/).fill("입금 확인 테스트");
+  await confirmation.getByLabel(/확인 메모/).fill("외부 은행 앱에서 확인");
+  await confirmation.getByRole("button", { name: "입금 확인 완료" }).click();
+  await expect(page.getByRole("status")).toContainText("수동 확인 완료");
+
+  await logout(page);
+  await login(page, "e2e-production", "E2E-Production-Password-42!");
+  await page.getByRole("link", { name: "현재 주문" }).click();
+  await expect(page.getByText(orderNumber!, { exact: true })).toBeVisible();
+  const currentResponse = await page.request.get(`${origin}/api/orders?status=CURRENT`);
+  const currentResult = await currentResponse.json();
+  const currentOrder = currentResult.orders.find((item: { orderNo: string }) => item.orderNo === orderNumber);
+  expect(currentOrder.paymentConfirmation).toBeUndefined();
+  await expect(page.getByText("진동벨 007", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "제조 시작" }).click();
+  await page.getByRole("button", { name: "제조 완료" }).click();
+  await expect(page.getByText(orderNumber!, { exact: true })).toHaveCount(0);
+
+  await page.getByRole("link", { name: "주문 History" }).click();
+  await expect(page.getByText(orderNumber!, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /상세 보기/ }).first().click();
+  await expect(page.getByRole("dialog")).toContainText("수동 결제 확인");
+  const historyResponse = await page.request.get(`${origin}/api/history?q=formula-test`);
+  const historyResult = await historyResponse.json();
+  const historyOrder = historyResult.orders.find((item: { orderNo: string }) => item.orderNo === orderNumber);
+  expect(historyOrder.status).toBe("COMPLETED");
+  expect(historyOrder.pagerNumber).toBe("007");
+  expect(historyOrder.paymentConfirmation.payerName).toBeUndefined();
+  expect(historyOrder.paymentConfirmation.note).toBeUndefined();
+  expect(historyResult.totals.confirmedAmount).toBe(4000);
+  const csvResponse = await page.request.get(`${origin}/api/history?q=formula-test&format=csv`);
+  expect(csvResponse.ok()).toBeTruthy();
+  expect(await csvResponse.text()).toContain("\"'=formula-test\"");
+
+  const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(horizontalOverflow).toBe(false);
+});
+
+test("zero-won orders skip payment confirmation and enter production immediately", async ({ page }) => {
+  await login(page, "e2e-admin", "E2E-Admin-Password-42!");
+  await page.getByRole("link", { name: "메뉴 관리" }).click();
+  await page.getByRole("button", { name: "메뉴 추가" }).click();
+  await page.getByLabel(/메뉴명/).fill("E2E 무료 메뉴");
+  await page.getByLabel(/가격/).fill("0");
+  await page.getByRole("button", { name: "저장" }).click();
+
+  await page.getByRole("link", { name: "주문 접수" }).click();
+  await page.getByRole("button", { name: /E2E 무료 메뉴/ }).click();
+  await page.getByLabel(/주문자명/).fill("무료 주문 테스트");
+  await page.getByRole("button", { name: "주문 등록" }).click();
+  await expect(page.getByRole("status")).toContainText("무료 주문이 제조 대기로 등록");
+  const currentResponse = await page.request.get(`${origin}/api/orders?status=CURRENT`);
+  const currentResult = await currentResponse.json();
+  const freeOrder = currentResult.orders.find((item: { customerName: string }) => item.customerName === "무료 주문 테스트");
+  expect(freeOrder.paymentStatus).toBe("FREE");
+  expect(freeOrder.status).toBe("QUEUED");
+  expect(freeOrder.totalAmount).toBe(0);
+  expect(freeOrder.pagerNumber).toBeNull();
+});
+
+test("concurrent submissions and payment confirmations preserve one order and one charge", async ({ page }) => {
+  await login(page, "e2e-admin", "E2E-Admin-Password-42!");
+  const headers = { Origin: origin };
+  const created = await page.request.post("/api/menus", {
+    headers, data: { name: "동시 요청 메뉴", price: 100_000_000 },
+  });
+  expect(created.status()).toBe(201);
+  const { menu } = await created.json();
+  const data = {
+    customerName: "동시 요청 검증",
+    idempotencyKey: "concurrent-order-regression-001",
+    items: [{ menuId: menu.id, quantity: 1 }],
+  };
+  const create = () => page.request.post("/api/orders", { headers, data });
+  const tooLarge = await page.request.post("/api/orders", {
+    headers,
+    data: { ...data, items: [{ menuId: menu.id, quantity: 22 }] },
+  });
+  expect(tooLarge.status()).toBe(400);
+  const submissions = await Promise.all([create(), create()]);
+  expect(submissions.map((response) => response.status()).sort()).toEqual([200, 201]);
+  const [{ order }, { order: replay }] = await Promise.all(submissions.map((response) => response.json()));
+  expect(replay.id).toBe(order.id);
+  expect(order.totalAmount).toBe(100_000_000);
+  const history = await page.request.get("/api/history?q=동시%20요청%20검증");
+  expect((await history.json()).orders).toEqual([]);
+  const wrongOrigin = await page.request.post(`/api/orders/${order.id}/confirm-payment`, {
+    headers: { Origin: "https://example.invalid" }, data: { version: order.version },
+  });
+  expect(wrongOrigin.status()).toBe(403);
+  const confirm = () => page.request.post(`/api/orders/${order.id}/confirm-payment`, {
+    headers, data: { version: order.version, confirmedAmount: 1 },
+  });
+  const confirmations = await Promise.all([confirm(), confirm()]);
+  expect(confirmations.map((response) => response.status()).sort()).toEqual([200, 409]);
+  const detail = await page.request.get(`/api/orders/${order.id}`);
+  expect((await detail.json()).order.paymentConfirmation.confirmedAmount).toBe(100_000_000);
+});
+
+test("POS screens fit the laptop and landscape tablet and serve normalized uploads", async ({ page }) => {
+  await login(page, "e2e-admin", "E2E-Admin-Password-42!");
+  const { default: sharp } = await import("sharp");
+  const buffer = await sharp({
+    create: { width: 16, height: 16, channels: 3, background: "#18794e" },
+  }).png().toBuffer();
+  const upload = await page.request.post("/api/uploads", {
+    headers: { Origin: origin },
+    multipart: { file: { name: "menu.png", mimeType: "image/png", buffer } },
+  });
+  expect(upload.status()).toBe(201);
+  const { imagePath } = await upload.json();
+  const image = await page.request.get(imagePath);
+  expect(image.headers()["content-type"]).toBe("image/webp");
+  expect((await sharp(await image.body()).metadata()).format).toBe("webp");
+  for (const viewport of [{ width: 1366, height: 768 }, { width: 1024, height: 768 }]) {
+    await page.setViewportSize(viewport);
+    for (const [path, name] of [
+      ["/orders/new", "주문 접수"], ["/orders/current", "현재 주문"],
+      ["/menus", "메뉴 관리"], ["/history", "주문 History"],
+    ]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    }
+  }
+});
+
+test("second browser observes new orders and resumes polling after reconnecting", async ({ page, browser }) => {
+  await login(page, "e2e-admin", "E2E-Admin-Password-42!");
+  const second = await browser.newContext();
+  try {
+    const observer = await second.newPage();
+    await login(observer, "e2e-production", "E2E-Production-Password-42!");
+    await observer.getByRole("link", { name: "현재 주문" }).click();
+    await expect(observer.getByText(/마지막 갱신/)).toBeVisible();
+    const headers = { Origin: origin };
+    const menuResponse = await page.request.post("/api/menus", {
+      headers, data: { name: "동기화 무료 메뉴" },
+    });
+    expect(menuResponse.status()).toBe(201);
+    const { menu } = await menuResponse.json();
+    expect(menu.price).toBe(0);
+    const orderResponse = await page.request.post("/api/orders", {
+      headers,
+      data: {
+        customerName: "다른 기기 동기화",
+        idempotencyKey: "second-browser-polling-order",
+        items: [{ menuId: menu.id, quantity: 1 }],
+      },
+    });
+    expect(orderResponse.status()).toBe(201);
+    const { order } = await orderResponse.json();
+    await expect(observer.getByText(order.orderNo, { exact: true })).toBeVisible({ timeout: 5000 });
+
+    const connectionAlert = observer.getByRole("main").getByRole("alert");
+    await second.setOffline(true);
+    await expect(connectionAlert.getByRole("button", { name: "다시 시도" })).toBeVisible({ timeout: 5000 });
+    await expect(observer.getByText(order.orderNo, { exact: true })).toBeVisible();
+    await second.setOffline(false);
+    await expect(connectionAlert).toHaveCount(0, { timeout: 5000 });
+  } finally {
+    await second.close();
+  }
+});

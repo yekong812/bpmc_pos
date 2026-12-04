@@ -1,0 +1,142 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  ORDER_STAFF
+  PRODUCTION_STAFF
+}
+
+enum OrderStatus {
+  WAITING_PAYMENT
+  QUEUED
+  PREPARING
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  MANUALLY_CONFIRMED
+  FREE
+}
+
+enum PaymentMethod {
+  MANUAL
+}
+
+model User {
+  id            String                @id @default(cuid())
+  username      String                @unique
+  passwordHash  String
+  displayName   String
+  role          Role
+  active        Boolean               @default(true)
+  sessions      Session[]
+  createdOrders Order[]               @relation("OrderCreator")
+  confirmations PaymentConfirmation[] @relation("PaymentConfirmer")
+  auditLogs     AuditLog[]
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+  @@index([userId])
+}
+
+model Menu {
+  id          String      @id @default(cuid())
+  name        String
+  description String?
+  price       Int         @default(0)
+  imagePath   String?
+  active      Boolean     @default(true)
+  sortOrder   Int         @default(0)
+  orderItems  OrderItem[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([active, sortOrder, name])
+}
+
+model Order {
+  id                  String               @id @default(cuid())
+  orderNo             String               @unique
+  customerName        String
+  pagerNumber         String?
+  note                String?
+  totalAmount         Int
+  status              OrderStatus
+  paymentStatus       PaymentStatus
+  version             Int                  @default(1)
+  createdById         String
+  createdBy           User                 @relation("OrderCreator", fields: [createdById], references: [id])
+  idempotencyKey      String               @unique
+  requestHash         String
+  items               OrderItem[]
+  paymentConfirmation PaymentConfirmation?
+  auditLogs           AuditLog[]
+  createdAt           DateTime             @default(now())
+  completedAt         DateTime?
+  cancelledAt         DateTime?
+
+  @@index([status, createdAt])
+  @@index([paymentStatus, createdAt])
+  @@index([createdAt])
+}
+
+model OrderItem {
+  id               String  @id @default(cuid())
+  orderId          String
+  order            Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuId           String?
+  menu             Menu?   @relation(fields: [menuId], references: [id], onDelete: SetNull)
+  menuNameSnapshot String
+  unitPrice        Int
+  quantity         Int
+  subtotal         Int
+
+  @@index([orderId])
+}
+
+model PaymentConfirmation {
+  id              String        @id @default(cuid())
+  orderId         String        @unique
+  order           Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  method          PaymentMethod @default(MANUAL)
+  confirmedAmount Int
+  payerName       String?
+  note            String?
+  confirmedById   String
+  confirmedBy     User          @relation("PaymentConfirmer", fields: [confirmedById], references: [id])
+  confirmedAt     DateTime      @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action    String
+  entityId  String
+  reason    String?
+  orderId   String?
+  order     Order?   @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+
+  @@index([entityId, createdAt])
+  @@index([action, createdAt])
+}

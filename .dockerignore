@@ -1,0 +1,17 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+storage
+backups
+playwright-report
+test-results
+coverage
+npm-debug.log*
+.aws
+.agents
+.codex
+*.pem
+*.tsbuildinfo

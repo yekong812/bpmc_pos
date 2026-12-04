@@ -3,6 +3,7 @@ import { OrderStatus, PaymentStatus, Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { createCsv } from "@/lib/csv";
+import { createHistoryWorkbook } from "@/lib/history-workbook";
 import { kstDayRange } from "@/lib/dates";
 import { db } from "@/lib/db";
 import { errorResponse, HttpError } from "@/lib/http";
@@ -33,7 +34,7 @@ export async function GET(request: Request) {
 
     const orderBy: Prisma.OrderOrderByWithRelationInput[] = [{ closedAt: "desc" }, { id: "desc" }];
 
-    if (format === "csv") {
+    if (format === "csv" || format === "xlsx") {
       const orders = await db.order.findMany({
         where,
         orderBy,
@@ -50,7 +51,17 @@ export async function GET(request: Request) {
           auditLogs: { where: { action: "ORDER_CANCEL" }, select: { reason: true }, take: 1 },
         },
       });
-      if (orders.length > 10_000) throw new HttpError(413, "CSV는 한 번에 10,000건까지 다운로드할 수 있습니다. 기간을 나눠 주세요.");
+      if (orders.length > 10_000) throw new HttpError(413, "한 번에 10,000건까지 다운로드할 수 있습니다. 기간을 나눠 주세요.");
+      if (format === "xlsx") {
+        const workbook = await createHistoryWorkbook(orders, { from, to, q, paymentStatus });
+        return new NextResponse(new Uint8Array(workbook), {
+          headers: {
+            "content-type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "content-disposition": 'attachment; filename="bpmc-pos-history.xlsx"',
+            "cache-control": "no-store",
+          },
+        });
+      }
       const rows = [
         ["주문번호", "주문자", "상태", "결제상태", "품목", "금액(원)", "접수시각", "제조완료시각", "결제확인자", "결제확인시각", "취소사유"],
         ...orders.map((order) => [

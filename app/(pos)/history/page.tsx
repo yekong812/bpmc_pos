@@ -96,7 +96,7 @@ export default function HistoryPage() {
     setApplied({ from, to, q: search.trim(), paymentStatus });
   }
 
-  async function exportCsv() {
+  async function exportExcel() {
     setExporting(true);
     setError("");
     try {
@@ -104,25 +104,25 @@ export default function HistoryPage() {
         from: applied.from,
         to: applied.to,
         paymentStatus: applied.paymentStatus,
-        format: "csv",
+        format: "xlsx",
       });
       if (applied.q) params.set("q", applied.q);
       const response = await fetch(`/api/history?${params}`, { cache: "no-store" });
       if (!response.ok) {
         const result = await response.json();
-        throw new Error(result.error ?? "CSV를 다운로드하지 못했습니다.");
+        throw new Error(result.error ?? "Excel 파일을 다운로드하지 못했습니다.");
       }
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `simple-pos-history-${applied.from}-${applied.to}.csv`;
+      anchor.download = `bpmc-pos-history-${applied.from || "start"}-${applied.to || "end"}.xlsx`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "CSV를 다운로드하지 못했습니다.");
+      setError(reason instanceof Error ? reason.message : "Excel 파일을 다운로드하지 못했습니다.");
     } finally {
       setExporting(false);
     }
@@ -134,14 +134,14 @@ export default function HistoryPage() {
     <section>
       <header className="pos-page-header">
         <h1 className="text-xl font-bold tracking-tight">주문 History</h1>
-        <button disabled={exporting} onClick={() => void exportCsv()} className="touch-target rounded-xl border border-[var(--line)] bg-white px-4 text-sm font-semibold text-slate-700 disabled:opacity-60">{exporting ? "내보내는 중..." : "↓ CSV 다운로드"}</button>
+        <button disabled={exporting} onClick={() => void exportExcel()} className="touch-target rounded-xl border border-[var(--line)] bg-white px-4 text-sm font-semibold text-slate-700 disabled:opacity-60">{exporting ? "내보내는 중..." : "↓ 엑셀 다운로드"}</button>
       </header>
 
       <form onSubmit={applyFilters} className="mb-5 grid gap-3 pos-panel rounded-2xl border border-[var(--line)] bg-white p-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)_auto] xl:items-end">
-        <label className="block min-w-0 text-sm font-medium">시작일
+        <label className="block min-w-0 text-sm font-medium">접수 시작일
           <input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} className="touch-target mt-2 w-full rounded-xl border border-[var(--line)] px-3" />
         </label>
-        <label className="block min-w-0 text-sm font-medium">종료일
+        <label className="block min-w-0 text-sm font-medium">접수 종료일
           <input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} className="touch-target mt-2 w-full rounded-xl border border-[var(--line)] px-3" />
         </label>
         <label className="block min-w-0 text-sm font-medium">주문자명 / 주문번호

@@ -136,7 +136,8 @@ curl http://localhost:3000/api/health
 | `PATCH /api/orders/:id` | 제조 중 주문의 요청사항·진동벨 번호 수정 및 버전 검증 |
 | `POST /api/orders/:id/complete`, `/cancel` | 버전 검증 상태 전이 |
 | `GET /api/history?from=&to=&q=&paymentStatus=` | 주문 History 및 완료 주문 집계 |
-| `GET /api/history?...&format=csv` | 수식 주입을 방지한 CSV 다운로드 |
+| `GET /api/history?...&format=xlsx` | 조회 조건에 맞는 완료·취소 주문을 Excel로 다운로드 |
+| `GET /api/history?...&format=csv` | 기존 CSV 다운로드 API |
 | `GET /api/health` | DB 연결 상태 |
 | `POST /api/auth/login`, `/logout`; `GET /api/auth/me` | 세션 로그인/로그아웃/현재 사용자 |
 

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import ExcelJS from "exceljs";
 
 const origin = "http://127.0.0.1:3100";
 
@@ -116,7 +117,8 @@ test("manual order payment, role restrictions, production and history work end t
   await expect(completion).toContainText("=formula-test");
   await expect(completion).toContainText("진동벨 A-007");
   await completion.getByRole("button", { name: "돌아가기" }).click();
-  await expect(page.getByText("=formula-test", { exact: true })).toBeVisible();
+  await expect(completion).toBeHidden();
+  await expect(page.getByRole("heading", { name: "=formula-test", exact: true })).toBeVisible();
   await completeButton.click();
   await completion.getByRole("button", { name: "제조 완료" }).click();
   await expect(completion).toBeHidden();
@@ -134,9 +136,26 @@ test("manual order payment, role restrictions, production and history work end t
   expect(historyOrder.paymentConfirmation.payerName).toBeUndefined();
   expect(historyOrder.paymentConfirmation.note).toBeUndefined();
   expect(historyResult.totals.confirmedAmount).toBe(4000);
-  const csvResponse = await page.request.get(`${origin}/api/history?q=formula-test&format=csv`);
-  expect(csvResponse.ok()).toBeTruthy();
-  expect(await csvResponse.text()).toContain("\"'=formula-test\"");
+  await page.getByRole("dialog").getByRole("button", { name: "닫기", exact: true }).last().click();
+  await page.getByLabel("주문자명 / 주문번호").fill("formula-test");
+  await page.getByRole("button", { name: "조회", exact: true }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: /엑셀 다운로드/ }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/\.xlsx$/);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile((await download.path())!);
+  const sheet = workbook.getWorksheet("주문 이력")!;
+  expect(sheet.rowCount).toBe(5);
+  expect(sheet.getCell("A5").value).toBe("=formula-test");
+  expect(sheet.getCell("B5").value).toBe("A-007");
+  expect(sheet.getCell("D5").value).toBe(4000);
+  expect(sheet.views[0].state).toBe("frozen");
+  const outsidePeriod = await page.request.get("/api/history?format=xlsx&from=2000-01-01&to=2000-01-01&q=formula-test");
+  expect(outsidePeriod.status()).toBe(200);
+  await workbook.xlsx.load(Uint8Array.from(await outsidePeriod.body()).buffer);
+  expect(workbook.getWorksheet("주문 이력")!.rowCount).toBe(4);
 
   const horizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
   expect(horizontalOverflow).toBe(false);

@@ -47,6 +47,7 @@ export default function NewOrderPage() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [temperatureMenu, setTemperatureMenu] = useState<Menu | null>(null);
   const temperatureDialog = useRef<HTMLDialogElement>(null);
+  const receiptDialog = useRef<HTMLDialogElement>(null);
   const [customerName, setCustomerName] = useState("");
   const [pagerNumber, setPagerNumber] = useState("");
   const [note, setNote] = useState("");
@@ -67,6 +68,14 @@ export default function NewOrderPage() {
   const [message, setMessage] = useState("");
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const requestKey = useRef<string | null>(null);
+
+  useEffect(() => {
+    const dialog = receiptDialog.current;
+    if (role !== "USER" || !receipt || !dialog) return;
+    if (!dialog.open) dialog.showModal();
+    const timeout = window.setTimeout(() => dialog.close(), 10_000);
+    return () => window.clearTimeout(timeout);
+  }, [receipt, role]);
 
   const loadMenus = useCallback(async () => {
     try {
@@ -389,6 +398,18 @@ export default function NewOrderPage() {
             </div>
           )}
         </section>
+      )}
+
+      {role === "USER" && (
+        <dialog ref={receiptDialog} aria-labelledby="receipt-title" aria-describedby="receipt-description" className="pos-panel fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-3xl border border-[var(--line)] bg-white p-6 text-center text-[var(--ink)] backdrop:bg-[#102a24]/55 backdrop:backdrop-blur-[2px]">
+          <span aria-hidden="true" className="mx-auto mb-4 grid size-12 place-items-center rounded-full bg-[var(--green-soft)] text-2xl font-bold text-[var(--green-dark)]">✓</span>
+          <h2 id="receipt-title" className="text-xl font-bold">주문 접수가 완료되었습니다</h2>
+          <div id="receipt-description" className="my-5 rounded-xl bg-[var(--green-soft)] px-4 py-3">
+            <p className="break-words text-xl font-bold text-[var(--green-dark)]">진동벨 {receipt?.pagerNumber}</p>
+            <p className="mt-1 text-sm">이 번호의 진동벨을 가져가 주세요.</p>
+          </div>
+          <button type="button" onClick={() => receiptDialog.current?.close()} className="touch-target w-full rounded-xl bg-[var(--green)] font-semibold text-white">확인</button>
+        </dialog>
       )}
 
       <dialog ref={temperatureDialog} aria-labelledby="temperature-title" onClose={() => setTemperatureMenu(null)} className="pos-panel fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-3xl border border-[var(--line)] bg-white p-6 text-[var(--ink)] backdrop:bg-[#102a24]/55 backdrop:backdrop-blur-[2px]">

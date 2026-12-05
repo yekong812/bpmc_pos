@@ -496,7 +496,13 @@ test("order-only users can submit an order and cannot access payment or history"
     await customer.getByRole("button", { name: /주문 사용자 테스트 메뉴/ }).click();
     await customer.getByLabel(/주문자명/).fill("주문 전용 계정");
     await customer.getByLabel(/진동벨 번호/).fill("U-1");
+    await customer.clock.install();
     await customer.getByRole("button", { name: "주문 등록" }).click();
+    const notice = customer.getByRole("dialog", { name: "주문 접수가 완료되었습니다" });
+    await expect(notice).toContainText("진동벨 U-1");
+    await expect(notice).toContainText("진동벨을 가져가 주세요");
+    await customer.clock.fastForward(10_000);
+    await expect(notice).toBeHidden();
     await expect(customer.getByRole("status")).toContainText("주문이 접수되었습니다.");
     await expect(customer.getByRole("button", { name: "입금 확인" })).toHaveCount(0);
 

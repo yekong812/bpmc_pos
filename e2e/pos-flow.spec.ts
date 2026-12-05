@@ -478,3 +478,41 @@ test("administrators can select and bulk-delete visible history without losing o
   const forbidden = await page.request.delete("/api/history", { headers, data: { orderIds: [ids[2]] } });
   expect(forbidden.status()).toBe(403);
 });
+
+test("order-only users can submit an order and cannot access payment or history", async ({ page, browser }) => {
+  await login(page, "e2e-admin", "E2E-Admin-Password-42!");
+  const headers = { Origin: origin };
+  const menu = await page.request.post("/api/menus", {
+    headers, data: { name: "주문 사용자 테스트 메뉴", price: 1500 },
+  });
+  expect(menu.status()).toBe(201);
+
+  const context = await browser.newContext({ baseURL: origin });
+  try {
+    const customer = await context.newPage();
+    await login(customer, "e2e-user", "E2E-User-Password-42!");
+    await expect(customer.getByRole("navigation", { name: "주 메뉴" }).getByRole("link")).toHaveCount(1);
+    await expect(customer.getByRole("heading", { name: "결제 대기 주문" })).toHaveCount(0);
+    await customer.getByRole("button", { name: /주문 사용자 테스트 메뉴/ }).click();
+    await customer.getByLabel(/주문자명/).fill("주문 전용 계정");
+    await customer.getByLabel(/진동벨 번호/).fill("U-1");
+    await customer.getByRole("button", { name: "주문 등록" }).click();
+    await expect(customer.getByRole("status")).toContainText("주문이 접수되었습니다.");
+    await expect(customer.getByRole("button", { name: "입금 확인" })).toHaveCount(0);
+
+    const staffList = await page.request.get("/api/orders?status=WAITING_PAYMENT&q=주문%20전용%20계정");
+    const { orders: [order] } = await staffList.json();
+    expect(order.customerName).toBe("주문 전용 계정");
+    expect((await customer.request.get("/api/orders?status=WAITING_PAYMENT")).status()).toBe(403);
+    expect((await customer.request.get("/api/orders/" + order.id)).status()).toBe(403);
+    expect((await customer.request.get("/api/history?format=xlsx")).status()).toBe(403);
+    const payment = await customer.request.post(`/api/orders/${order.id}/confirm-payment`, {
+      headers, data: { version: order.version },
+    });
+    expect(payment.status()).toBe(403);
+    await customer.goto("/orders/current");
+    await expect(customer).toHaveURL(/\/orders\/new$/);
+  } finally {
+    await context.close();
+  }
+});

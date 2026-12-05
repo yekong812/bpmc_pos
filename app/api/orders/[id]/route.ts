@@ -17,7 +17,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const user = await requireUser();
+    const user = await requireUser([Role.ADMIN, Role.ORDER_STAFF, Role.PRODUCTION_STAFF]);
     const { id } = await params;
     const order = await db.order.findFirst({
       where: {

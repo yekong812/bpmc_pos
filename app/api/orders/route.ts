@@ -10,7 +10,7 @@ import { orderInput } from "@/lib/validation";
 
 export async function GET(request: Request) {
   try {
-    const user = await requireUser();
+    const user = await requireUser([Role.ADMIN, Role.ORDER_STAFF, Role.PRODUCTION_STAFF]);
     const query = new URL(request.url).searchParams;
     const statusValue = query.get("status");
     const status = statusValue && statusValue !== "CURRENT" ? statusValue as OrderStatus : undefined;
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
   let actorId: string | undefined;
   try {
     assertSameOrigin(request);
-    const user = await requireUser([Role.ADMIN, Role.ORDER_STAFF]);
+    const user = await requireUser([Role.ADMIN, Role.ORDER_STAFF, Role.USER]);
     actorId = user.id;
     const input = orderInput.parse(await readJson(request));
     idempotencyKey = input.idempotencyKey;

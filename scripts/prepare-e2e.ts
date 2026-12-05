@@ -15,6 +15,8 @@ const env = {
   ORDER_STAFF_PASSWORD: "E2E-Order-Password-42!",
   PRODUCTION_STAFF_USERNAME: "e2e-production",
   PRODUCTION_STAFF_PASSWORD: "E2E-Production-Password-42!",
+  USER_USERNAME: "e2e-user",
+  USER_PASSWORD: "E2E-User-Password-42!",
 };
 
 try {

@@ -7,8 +7,11 @@ import { menuInput } from "@/lib/validation";
 
 export async function GET() {
   try {
-    await requireUser();
-    const menus = await db.menu.findMany({ where: { deletedAt: null }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+    const user = await requireUser();
+    const menus = await db.menu.findMany({
+      where: { deletedAt: null, ...(user.role === Role.USER ? { active: true } : {}) },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    });
     return NextResponse.json({ menus });
   } catch (error) {
     return errorResponse(error);

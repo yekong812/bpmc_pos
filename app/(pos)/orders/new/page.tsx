@@ -2,6 +2,7 @@
 
 import type { MenuTemperature } from "@prisma/client";
 import { menuNameWithTemperature, temperatureLabels } from "@/lib/menu-temperature";
+import { usePosRole } from "@/components/pos-shell";
 import { MenuImage } from "@/components/menu-image";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 
@@ -40,6 +41,8 @@ const freshKey = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Arr
   (byte) => byte.toString(16).padStart(2, "0")).join("");
 
 export default function NewOrderPage() {
+  const role = usePosRole();
+  const canManagePayments = role === "ADMIN" || role === "ORDER_STAFF";
   const [menus, setMenus] = useState<Menu[]>([]);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [temperatureMenu, setTemperatureMenu] = useState<Menu | null>(null);
@@ -80,6 +83,7 @@ export default function NewOrderPage() {
   }, []);
 
   const loadPending = useCallback(async () => {
+    if (!canManagePayments) return;
     try {
       const params = new URLSearchParams({ status: "WAITING_PAYMENT" });
       if (pendingQuery.trim()) params.set("q", pendingQuery.trim());
@@ -92,17 +96,19 @@ export default function NewOrderPage() {
     } catch (error) {
       setPendingError(error instanceof Error ? error.message : "주문을 새로고침하지 못했습니다.");
     }
-  }, [pendingQuery]);
+  }, [canManagePayments, pendingQuery]);
 
   useEffect(() => {
+    if (!canManagePayments) return;
     const timer = window.setTimeout(() => { void loadPending(); }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadPending]);
+  }, [canManagePayments, loadPending]);
 
   useEffect(() => {
+    if (!canManagePayments) return;
     const timer = window.setInterval(() => { void loadPending(); }, 3000);
     return () => window.clearInterval(timer);
-  }, [loadPending]);
+  }, [canManagePayments, loadPending]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadMenus(); }, 0);
@@ -187,7 +193,7 @@ export default function NewOrderPage() {
         throw new Error(result.error ?? "주문을 등록하지 못했습니다.");
       }
       const order: Order = result.order;
-      setMessage(order.paymentStatus === "FREE"
+      setMessage(!canManagePayments ? `${order.customerName} 님의 주문이 접수되었습니다.` : order.paymentStatus === "FREE"
         ? `${order.customerName} 님(${order.orderNo})의 무료 주문이 제조 중으로 등록되었습니다.`
         : `${order.customerName} 님(${order.orderNo})의 주문이 결제 대기 목록에 등록되었습니다.`);
       setReceipt(order);
@@ -330,7 +336,7 @@ export default function NewOrderPage() {
             <span className="pos-price text-2xl font-bold tracking-tight">{won.format(total)}원</span>
           </div>
           <button type="submit" disabled={placing || cart.length === 0 || !customerName.trim() || !pagerNumber.trim()} className="touch-target w-full rounded-xl bg-[var(--green)] px-4 font-semibold text-white hover:bg-[var(--green-dark)] disabled:cursor-not-allowed disabled:bg-slate-300">{placing ? "주문 등록 중..." : "주문 등록"}</button>
-          <p className="mt-3 text-center text-xs leading-5 text-[var(--muted)]">입금 여부를 외부 은행 앱에서 확인한 후 수동으로 결제 완료 처리합니다.</p>
+          {canManagePayments && <p className="mt-3 text-center text-xs leading-5 text-[var(--muted)]">입금 여부를 외부 은행 앱에서 확인한 후 수동으로 결제 완료 처리합니다.</p>}
         </form>
       </div>
 
@@ -348,38 +354,42 @@ export default function NewOrderPage() {
         </section>
       )}
 
-      <section>
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold">결제 대기 주문</h2>
-            <p className="mt-1 text-sm text-[var(--muted)]">다른 기기의 주문도 3초마다 갱신됩니다. 확인 후 수동 처리해 주세요.</p>
+      {canManagePayments && (
+        <section>
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-bold">결제 대기 주문</h2>
+              <p className="mt-1 text-sm text-[var(--muted)]">다른 기기의 주문도 3초마다 갱신됩니다. 확인 후 수동 처리해 주세요.</p>
+            </div>
+            <input value={pendingQuery} onChange={(event) => setPendingQuery(event.target.value)} placeholder="주문자명 또는 주문번호" aria-label="결제 대기 주문 검색" className="touch-target w-full max-w-xs rounded-xl border border-[var(--line)] bg-white px-4 text-sm outline-none focus:border-[var(--green)]" />
           </div>
-          <input value={pendingQuery} onChange={(event) => setPendingQuery(event.target.value)} placeholder="주문자명 또는 주문번호" aria-label="결제 대기 주문 검색" className="touch-target w-full max-w-xs rounded-xl border border-[var(--line)] bg-white px-4 text-sm outline-none focus:border-[var(--green)]" />
-        </div>
-        {pending.length === 0 ? <div className="pos-panel rounded-2xl border border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--muted)]">결제 대기 주문이 없습니다.</div> : (
-          <div className="space-y-3">
-            {pending.map((order) => (
-              <article key={order.id} className="flex flex-col gap-3 pos-panel rounded-2xl border border-[var(--line)] bg-white p-4 sm:flex-row sm:items-center">
-                <div className="min-w-0 flex-1">
-                  <h3 className="break-words text-xl font-bold leading-tight text-[var(--ink)]">{order.customerName}</h3>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <span className="text-xs text-[var(--muted)]">({order.orderNo})</span>
-                    {order.pagerNumber && <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--green-dark)]">진동벨 {order.pagerNumber}</span>}
-                    <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">입금 확인 대기</span>
-                    <span className="text-xs text-[var(--muted)]">{time.format(new Date(order.createdAt))}</span>
+          {pending.length === 0 ? <div className="pos-panel rounded-2xl border border-[var(--line)] bg-white p-8 text-center text-sm text-[var(--muted)]">결제 대기 주문이 없습니다.</div> : (
+            <div className="space-y-3">
+              {pending.map((order) => (
+                <article key={order.id} className="flex flex-col gap-3 pos-panel rounded-2xl border border-[var(--line)] bg-white p-4 sm:flex-row sm:items-center">
+                  <div className="min-w-0 flex-1">
+                    <h3 className="break-words text-xl font-bold leading-tight text-[var(--ink)]">{order.customerName}</h3>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-[var(--muted)]">({order.orderNo})</span>
+                      {order.pagerNumber && <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--green-dark)]">진동벨 {order.pagerNumber}</span>}
+                      <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800">입금 확인 대기</span>
+                      <span className="text-xs text-[var(--muted)]">{time.format(new Date(order.createdAt))}</span>
+                    </div>
+                    <p className="mt-1 break-words text-sm text-[var(--muted)]">
+                      {order.items.map((item) => `${menuNameWithTemperature(item.menuNameSnapshot, item.temperature)} × ${item.quantity}`).join(", ")}
+                    </p>
                   </div>
-                  <p className="mt-1 break-words text-sm text-[var(--muted)]">{order.items.map((item) => menuNameWithTemperature(item.menuNameSnapshot, item.temperature)).join(", ")}</p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                  <strong className="pos-price mr-auto whitespace-nowrap text-lg sm:mr-2">{won.format(order.totalAmount)}원</strong>
-                  <button onClick={() => { setSelected(order); setPayerName(""); setPaymentNote(""); }} className="touch-target rounded-xl bg-[var(--green)] px-4 text-sm font-semibold text-white">입금 확인</button>
-                  <button onClick={() => void cancelOrder(order)} className="touch-target rounded-xl border border-[var(--line)] px-3 text-sm text-slate-600">취소</button>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
+                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                    <strong className="pos-price mr-auto whitespace-nowrap text-lg sm:mr-2">{won.format(order.totalAmount)}원</strong>
+                    <button onClick={() => { setSelected(order); setPayerName(""); setPaymentNote(""); }} className="touch-target rounded-xl bg-[var(--green)] px-4 text-sm font-semibold text-white">입금 확인</button>
+                    <button onClick={() => void cancelOrder(order)} className="touch-target rounded-xl border border-[var(--line)] px-3 text-sm text-slate-600">취소</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       <dialog ref={temperatureDialog} aria-labelledby="temperature-title" onClose={() => setTemperatureMenu(null)} className="pos-panel fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-3xl border border-[var(--line)] bg-white p-6 text-[var(--ink)] backdrop:bg-[#102a24]/55 backdrop:backdrop-blur-[2px]">
         <h2 id="temperature-title" className="text-xl font-bold">Hot / Ice 선택</h2>
@@ -395,7 +405,7 @@ export default function NewOrderPage() {
         <button type="button" onClick={() => temperatureDialog.current?.close()} className="touch-target mt-3 w-full rounded-xl border border-[var(--line)] text-sm font-medium">닫기</button>
       </dialog>
 
-      {selected && (
+      {canManagePayments && selected && (
         <div className="fixed inset-0 z-30 flex items-end justify-center bg-[#102a24]/55 backdrop-blur-[2px] p-0 sm:items-center sm:p-4">
           <section role="dialog" aria-modal="true" aria-labelledby="confirm-title" className="w-full max-w-md rounded-t-3xl bg-white p-6 sm:rounded-3xl">
             <h2 id="confirm-title" className="text-xl font-bold">수동 결제 확인</h2>
@@ -404,6 +414,14 @@ export default function NewOrderPage() {
               <p className="break-words text-lg font-bold">{selected.customerName}</p>
               <p className="mt-1 text-xs text-[var(--muted)]">({selected.orderNo})</p>
               {selected.pagerNumber && <div className="mt-3 flex justify-between gap-3 text-sm"><span className="text-[var(--muted)]">진동벨 번호</span><strong>{selected.pagerNumber}</strong></div>}
+              <ul aria-label="주문 품목 및 수량" className="mt-3 space-y-2 border-t border-[var(--line)] pt-3 text-sm">
+                {selected.items.map((item, index) => (
+                  <li key={index} className="flex justify-between gap-3">
+                    <span className="min-w-0 break-words">{menuNameWithTemperature(item.menuNameSnapshot, item.temperature)}</span>
+                    <strong className="shrink-0">× {item.quantity}</strong>
+                  </li>
+                ))}
+              </ul>
               <div className="mt-3 flex justify-between gap-3 text-sm"><span className="text-[var(--muted)]">결제금액</span><strong className="text-base">{won.format(selected.totalAmount)}원</strong></div>
             </div>
             <form onSubmit={confirmPayment} className="space-y-3">

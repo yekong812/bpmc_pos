@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { createContext, useContext, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { AuthUser } from "@/lib/auth";
 
@@ -11,6 +12,19 @@ const links = [
   { href: "/menus", label: "메뉴 관리", icon: "☷" },
 ];
 
+const PosRoleContext = createContext<AuthUser["role"] | null>(null);
+
+export function usePosRole() {
+  return useContext(PosRoleContext);
+}
+
+const roleLabels: Record<AuthUser["role"], string> = {
+  ADMIN: "관리자",
+  ORDER_STAFF: "주문 담당",
+  PRODUCTION_STAFF: "제조 담당",
+  USER: "주문 사용자",
+};
+
 export function PosShell({
   user,
   children,
@@ -20,9 +34,17 @@ export function PosShell({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const visibleLinks = user.role === "PRODUCTION_STAFF"
-    ? links.filter((link) => link.href === "/orders/current" || link.href === "/history")
-    : links;
+  const orderOnly = user.role === "USER";
+  const isRestricted = orderOnly && pathname !== "/orders/new";
+  const visibleLinks = links.filter((link) => {
+    if (orderOnly) return link.href === "/orders/new";
+    if (user.role === "PRODUCTION_STAFF") return link.href === "/orders/current" || link.href === "/history";
+    return true;
+  });
+
+  useEffect(() => {
+    if (isRestricted) router.replace("/orders/new");
+  }, [isRestricted, router]);
 
   async function logout() {
     const response = await fetch("/api/auth/logout", { method: "POST" });
@@ -63,7 +85,7 @@ export function PosShell({
         <div className="user-block rounded-2xl border border-white/15 bg-white/5 p-3">
           <div className="truncate px-2 text-sm font-semibold">{user.displayName}</div>
           <div className="mb-3 px-2 pt-1 text-xs text-emerald-100/70">
-            {user.role === "ADMIN" ? "관리자" : user.role === "ORDER_STAFF" ? "주문 담당" : "제조 담당"}
+            {roleLabels[user.role]}
           </div>
           <button onClick={logout} className="touch-target w-full rounded-lg px-2 text-left text-sm text-emerald-100/80">
             로그아웃
@@ -79,7 +101,9 @@ export function PosShell({
             </div>
             <button onClick={logout} className="touch-target px-3 text-sm text-slate-600">로그아웃</button>
           </div>
-          {children}
+          <PosRoleContext.Provider value={user.role}>
+            {!isRestricted && children}
+          </PosRoleContext.Provider>
         </div>
       </main>
     </div>

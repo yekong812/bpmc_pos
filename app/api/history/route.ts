@@ -21,7 +21,7 @@ const deleteHistoryInput = z.object({
 
 export async function GET(request: Request) {
   try {
-    const user = await requireUser();
+    const user = await requireUser([Role.ADMIN, Role.ORDER_STAFF, Role.PRODUCTION_STAFF]);
     const params = new URL(request.url).searchParams;
     const from = params.get("from");
     const to = params.get("to");

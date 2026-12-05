@@ -11,6 +11,7 @@ enum Role {
   ADMIN
   ORDER_STAFF
   PRODUCTION_STAFF
+  USER
 }
 
 enum OrderStatus {

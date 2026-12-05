@@ -7,6 +7,7 @@ async function main() {
     { prefix: "ADMIN", role: Role.ADMIN, displayName: "관리자", required: true },
     { prefix: "ORDER_STAFF", role: Role.ORDER_STAFF, displayName: "주문 담당", required: false },
     { prefix: "PRODUCTION_STAFF", role: Role.PRODUCTION_STAFF, displayName: "제조 담당", required: false },
+    { prefix: "USER", role: Role.USER, displayName: "주문 사용자", required: false },
   ];
   for (const definition of definitions) {
     const userName = process.env[`${definition.prefix}_USERNAME`]?.trim();

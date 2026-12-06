@@ -16,6 +16,12 @@ async function logout(page: import("@playwright/test").Page) {
   await expect(page).toHaveURL(/\/login$/);
 }
 
+async function submitOrder(page: import("@playwright/test").Page) {
+  await page.getByRole("button", { name: "주문 등록" }).click();
+  await page.getByRole("dialog", { name: "주문하시겠습니까?" })
+    .getByRole("button", { name: "확인" }).click();
+}
+
 test("manual order payment, role restrictions, production and history work end to end", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/");
@@ -44,10 +50,10 @@ test("manual order payment, role restrictions, production and history work end t
   await page.getByRole("button", { name: /E2E 테스트 라떼/ }).click();
   await page.getByLabel(/주문자명/).fill("=formula-test");
   await page.getByLabel(/진동벨 번호/).fill("007");
-  await page.getByRole("button", { name: "주문 등록" }).click();
+  await submitOrder(page);
   await expect(page.getByText(/메뉴 가격이 변경되어 최신 가격으로 갱신했습니다/)).toBeVisible();
   await expect(page.getByText("4,000원").first()).toBeVisible();
-  await page.getByRole("button", { name: "주문 등록" }).click();
+  await submitOrder(page);
   await expect(page.getByRole("status")).toContainText(/POS\d{6}-[A-F0-9]{6}/);
   const orderNumber = (await page.getByRole("status").innerText()).match(/POS\d{6}-[A-F0-9]{6}/)?.[0];
   expect(orderNumber).toBeTruthy();
@@ -174,7 +180,7 @@ test("zero-won orders skip payment confirmation and enter production immediately
   await page.getByLabel(/주문자명/).fill("무료 주문 테스트");
   await expect(page.getByRole("button", { name: "주문 등록" })).toBeDisabled();
   await page.getByLabel(/진동벨 번호/).fill("008");
-  await page.getByRole("button", { name: "주문 등록" }).click();
+  await submitOrder(page);
   await expect(page.getByRole("status")).toContainText("무료 주문이 제조 중으로 등록");
   const currentResponse = await page.request.get(`${origin}/api/orders?status=CURRENT`);
   const currentResult = await currentResponse.json();
@@ -366,7 +372,7 @@ test("temperature-enabled menus require a selection and preserve Hot and Ice as 
   await page.getByRole("button", { name: "온도 선택 라테 (Hot) 수량 늘리기" }).click();
   await page.getByLabel(/주문자명/).fill("온도 옵션 주문");
   await page.getByLabel(/진동벨 번호/).fill("H1");
-  await page.getByRole("button", { name: "주문 등록" }).click();
+  await submitOrder(page);
   await expect(page.getByRole("status")).toContainText("온도 옵션 주문");
   await page.getByRole("link", { name: "현재 주문" }).click();
   const card = page.locator("article").filter({ hasText: "온도 옵션 주문" });
@@ -499,6 +505,13 @@ test("order-only users can submit an order and cannot access payment or history"
     await customer.clock.install();
     await customer.getByRole("button", { name: "주문 등록" }).click();
     const notice = customer.getByRole("dialog", { name: "주문 접수가 완료되었습니다" });
+    const confirmation = customer.getByRole("dialog", { name: "주문하시겠습니까?" });
+    await expect(confirmation).toContainText("입금이 확인되어야 주문이 접수됩니다.");
+    await confirmation.getByRole("button", { name: "취소" }).click();
+    await expect(notice).toBeHidden();
+    await expect(customer.getByLabel(/진동벨 번호/)).toHaveValue("U-1");
+    await customer.getByRole("button", { name: "주문 등록" }).click();
+    await confirmation.getByRole("button", { name: "확인" }).click();
     await expect(notice).toContainText("진동벨 U-1");
     await expect(notice).toContainText("진동벨을 가져가 주세요");
     await customer.clock.fastForward(10_000);

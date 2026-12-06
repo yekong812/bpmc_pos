@@ -47,6 +47,7 @@ export default function NewOrderPage() {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [temperatureMenu, setTemperatureMenu] = useState<Menu | null>(null);
   const temperatureDialog = useRef<HTMLDialogElement>(null);
+  const orderConfirmDialog = useRef<HTMLDialogElement>(null);
   const receiptDialog = useRef<HTMLDialogElement>(null);
   const [customerName, setCustomerName] = useState("");
   const [pagerNumber, setPagerNumber] = useState("");
@@ -163,8 +164,13 @@ export default function NewOrderPage() {
       .filter((item) => item.quantity > 0));
   }
 
-  async function placeOrder(event: FormEvent<HTMLFormElement>) {
+  function submitOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (placingRef.current || cart.length === 0) return;
+    orderConfirmDialog.current?.showModal();
+  }
+
+  async function placeOrder() {
     if (placingRef.current || cart.length === 0) return;
     placingRef.current = true;
     setPlacing(true);
@@ -310,7 +316,7 @@ export default function NewOrderPage() {
           )}
         </div>
 
-        <form onSubmit={placeOrder} className="pos-cart pos-panel rounded-2xl border border-[var(--line)] bg-white p-4 sm:p-5">
+        <form onSubmit={submitOrder} className="pos-cart pos-panel rounded-2xl border border-[var(--line)] bg-white p-4 sm:p-5">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-bold">장바구니</h2>
             <span className="rounded-full bg-[var(--green-soft)] px-3 py-1 text-sm font-semibold text-[var(--green-dark)]">{cart.reduce((sum, item) => sum + item.quantity, 0)}개</span>
@@ -399,6 +405,20 @@ export default function NewOrderPage() {
           )}
         </section>
       )}
+
+      <dialog ref={orderConfirmDialog} aria-labelledby="order-confirm-title" aria-describedby="order-confirm-description" className="pos-panel fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-3xl border border-[var(--line)] bg-white p-6 text-[var(--ink)] backdrop:bg-[#102a24]/55 backdrop:backdrop-blur-[2px]">
+        <h2 id="order-confirm-title" className="text-xl font-bold">주문하시겠습니까?</h2>
+        <p id="order-confirm-description" className="mt-3 text-sm text-[var(--muted)]">
+          {total > 0 ? "입금이 확인되어야 주문이 접수됩니다." : "무료 주문은 입금 없이 바로 접수됩니다."}
+        </p>
+        <div className="mt-5 flex gap-3">
+          <button type="button" onClick={() => orderConfirmDialog.current?.close()} className="touch-target flex-1 rounded-xl border border-[var(--line)] font-medium">취소</button>
+          <button type="button" onClick={() => {
+            orderConfirmDialog.current?.close();
+            void placeOrder();
+          }} className="touch-target flex-1 rounded-xl bg-[var(--green)] font-semibold text-white">확인</button>
+        </div>
+      </dialog>
 
       {role === "USER" && (
         <dialog ref={receiptDialog} aria-labelledby="receipt-title" aria-describedby="receipt-description" className="pos-panel fixed inset-0 m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-3xl border border-[var(--line)] bg-white p-6 text-center text-[var(--ink)] backdrop:bg-[#102a24]/55 backdrop:backdrop-blur-[2px]">

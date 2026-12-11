@@ -1,0 +1,41 @@
+name: bpmc-pos
+
+services:
+  migrate:
+    image: ${POS_IMAGE_REPO:?Set POS_IMAGE_REPO in .env}:${POS_IMAGE_TAG:?Set POS_IMAGE_TAG in .env}-migrate
+    environment:
+      DATABASE_URL: file:/app/storage/pos.db
+    volumes:
+      - pos-storage:/app/storage
+    user: node
+    command: ["npm", "run", "db:deploy"]
+    restart: "no"
+
+  app:
+    image: ${POS_IMAGE_REPO:?Set POS_IMAGE_REPO in .env}:${POS_IMAGE_TAG:?Set POS_IMAGE_TAG in .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: file:/app/storage/pos.db
+      STORAGE_DIR: /app/storage
+      APP_URL: ${APP_URL:?Set APP_URL to the Tailscale HTTPS URL}
+    ports:
+      - "127.0.0.1:4000:3000"
+    volumes:
+      - pos-storage:/app/storage
+      - ./backups:/app/backups
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  pos-storage:

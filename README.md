@@ -80,6 +80,68 @@ curl http://localhost:3000/api/health
 docker build --secret id=build_ca,src=/path/to/trusted-ca.pem .
 ```
 
+## Windows 운영 PC에 Docker Hub 이미지 배포
+
+아래 명령은 Intel/AMD Windows PC용 Linux 이미지를 빌드해 `kkkyyybbb/bpmc_pos`에 게시합니다. 사내 CA를 사용하는 빌드 PC에서는 각 빌드 명령에 위의 `--secret id=build_ca,src=...` 옵션을 추가합니다.
+
+```bash
+docker login
+docker buildx build --platform linux/amd64 --target runner -t kkkyyybbb/bpmc_pos:1.0.0 --push .
+docker buildx build --platform linux/amd64 --target builder -t kkkyyybbb/bpmc_pos:1.0.0-migrate --push .
+```
+
+Windows에서 Docker Desktop을 WSL 2 기반 Linux 컨테이너 모드로 시작하고 Tailscale을 기존 tailnet에 연결합니다. MagicDNS와 HTTPS를 활성화한 후 PowerShell에서 `tailscale serve --bg --https=4000 http://127.0.0.1:4000`을 실행합니다.
+
+운영 폴더에 `compose.prod.yaml`과 다음 내용의 `.env`를 둡니다. `APP_URL`에는 `tailscale serve status`에 표시되는 HTTPS 주소를 넣습니다.
+
+```dotenv
+POS_IMAGE_REPO=kkkyyybbb/bpmc_pos
+POS_IMAGE_TAG=1.0.0
+APP_URL=https://bpmc-pos.example-tailnet.ts.net:4000
+```
+
+Windows 운영 폴더에서 `docker login`과 `docker compose -f compose.prod.yaml pull`을 실행합니다. 기존 데이터를 가져오는 첫 배포에서는 암호화 백업 파일을 운영 폴더의 `backups\initial.posbackup`으로 복사하고, 앱을 시작하기 전에 아래 명령으로 복원합니다.
+
+```powershell
+$backupKey = Read-Host '백업 키' -AsSecureString
+$env:BACKUP_ENCRYPTION_KEY = [pscredential]::new('backup', $backupKey).GetNetworkCredential().Password
+try {
+    docker compose -f compose.prod.yaml run --rm --no-deps -e BACKUP_ENCRYPTION_KEY app node scripts/restore.mjs /app/backups/initial.posbackup
+    if ($LASTEXITCODE -ne 0) { throw 'POS 복원 실패' }
+} finally {
+    Remove-Item Env:BACKUP_ENCRYPTION_KEY
+    Remove-Variable backupKey
+}
+```
+
+복원이 성공한 뒤 앱을 시작합니다. 마이그레이션이 완료되면 앱이 시작되고, 복원된 기존 계정으로 로그인할 수 있습니다.
+
+```powershell
+docker compose -f compose.prod.yaml up -d --wait
+docker compose -f compose.prod.yaml ps -a
+Invoke-RestMethod http://127.0.0.1:4000/api/health
+```
+
+다른 기기에서 Tailscale HTTPS 주소로 로그인하고 주문 이력과 메뉴 이미지를 확인합니다. 업데이트할 때는 운영 데이터를 백업한 뒤 `POS_IMAGE_TAG`를 변경하고 `pull`과 `up -d --wait`를 실행합니다. 운영 폴더의 Compose 프로젝트와 볼륨을 계속 사용하세요.
+
+### Windows 운영 데이터 백업
+
+운영 DB와 업로드 이미지는 `pos-storage` 볼륨에 유지됩니다. 암호화 백업은 컨테이너의 `/app/backups`에 쓰면 배포 폴더의 `backups`에 바로 저장됩니다. 컨테이너를 삭제하거나 Docker Desktop 데이터를 초기화해도 Windows 폴더의 백업 파일은 남습니다. 아래 명령으로 백업을 만든 뒤 디스크 고장에 대비해 별도 저장소에도 복사하세요.
+
+```powershell
+$backupKey = Read-Host '백업 키' -AsSecureString
+$env:BACKUP_ENCRYPTION_KEY = [pscredential]::new('backup', $backupKey).GetNetworkCredential().Password
+try {
+    docker compose -f compose.prod.yaml exec -T -e BACKUP_ENCRYPTION_KEY app node scripts/backup.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'POS 백업 실패' }
+} finally {
+    Remove-Item Env:BACKUP_ENCRYPTION_KEY
+    Remove-Variable backupKey
+}
+```
+
+복원할 때는 대상 파일을 `backups\initial.posbackup`으로 준비하고, 실행 중인 앱이 있으면 `docker compose -f compose.prod.yaml stop app`으로 중지한 뒤 위 복원 명령을 실행합니다.
+
 ## 암호화 백업 및 복구
 
 백업에는 SQLite `VACUUM INTO` 일관 스냅샷과 업로드 이미지가 포함됩니다. 모든 파일은 AES-256-GCM으로 각각 암호화되고 인증 태그로 무결성을 검증합니다. 백업 키는 POS 서버의 `.env`나 백업 볼륨에 저장하지 말고 비밀번호 관리자 등 별도 오프라인 안전한 위치에 보관하세요.

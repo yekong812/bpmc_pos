@@ -22,6 +22,7 @@ Windows에서 Docker Desktop을 WSL 2 기반 Linux 컨테이너 모드로 시작
 C:\bpmc_pos\
   compose.prod.yaml
   .env
+  start-pos.bat
   backups\
     initial.posbackup
 ```
@@ -75,6 +76,14 @@ Invoke-RestMethod http://127.0.0.1:4000/api/health
 ```
 
 다른 기기에서 Tailscale HTTPS 주소로 로그인하고 주문 이력과 메뉴 이미지를 확인합니다. 업데이트할 때는 운영 데이터를 백업한 뒤 `POS_IMAGE_TAG`를 변경하고 `pull`과 `up -d --wait`를 실행합니다. 운영 폴더의 Compose 프로젝트와 볼륨을 계속 사용하세요.
+
+## 재부팅 후 더블클릭으로 시작
+
+첫 배포와 데이터 복원이 끝나면 [start-pos.bat](start-pos.bat)를 `compose.prod.yaml`, `.env`와 같은 운영 폴더에 둡니다. Windows에서 평소 Docker Desktop을 사용하는 계정으로 로그인한 뒤 이 파일을 더블클릭합니다. 바탕 화면에서 실행하려면 파일의 바로가기를 만들어 두세요.
+
+- Docker Desktop이 꺼져 있으면 시작을 요청하고, 내려받아 둔 이미지로 POS를 실행합니다.
+- 화면에 `BPMC POS is ready`가 나오면 기존 Tailscale HTTPS 주소를 열면 됩니다. 시작 창을 닫아도 POS는 계속 실행됩니다.
+- Windows에 로그인할 때 자동으로 켜려면 Docker Desktop의 **Settings → General → Start Docker Desktop when you sign in to your computer**를 켭니다. 이미 실행 중이던 POS는 Docker Desktop이 시작된 뒤 컨테이너 재시작 정책에 따라 올라옵니다. [Docker Desktop 시작 설정](https://docs.docker.com/desktop/settings-and-maintenance/settings/)
 
 ## POS 계정과 환경변수
 
